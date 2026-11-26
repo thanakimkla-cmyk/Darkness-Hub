@@ -737,6 +737,46 @@ local function teleport(pos)
 end
 
 ----------------------------------------------------------------
+-- ออโต้เฉพาะเกม (ใช้ ProximityPrompt จริงจาก Prompts.txt ไม่ต้องรู้ args ของ Remote)
+--   ขายปลา   : Town.Island.FishShop.Counter  ActionText "ขายปลาในถัง"  (Hold 0, ที่ -18,6,10)
+--   ขุดไส้เดือน: Town.Island.WormHeap x3      ActionText "ขุดไส้เดือน"   (Hold 0.4)
+--   ภารกิจ    : QuestHall QuestBoard/Seller   ActionText "รับภารกิจ"
+----------------------------------------------------------------
+local route = { sell = false, worm = false, quest = false, custom = false, customKw = "", interval = 20, back = true, stat = {} }
+
+local function routeRun(kw)
+    local r0 = root()
+    if not r0 then return 0 end
+    local home = r0.CFrame
+    ap.cacheAt = 0
+    local n = 0
+    for _, p in ipairs(allPrompts()) do
+        if p.Parent and p.Enabled and p.ActionText:find(kw, 1, true) then
+            local pos = posOf(p.Parent)
+            if pos and teleport(pos) then
+                task.wait(0.25)
+                if fire(p) then n += 1 end
+                task.wait(math.max(0.3, (p.HoldDuration or 0) + 0.25))
+            end
+        end
+    end
+    local r1 = root()
+    if route.back and r1 then r1.CFrame = home end
+    return n
+end
+
+local function startRoute(key, kw)
+    task.spawn(function()
+        while alive and route[key] and not window._destroyed do
+            local n = routeRun(type(kw) == "function" and kw() or kw)
+            route.stat[key] = (route.stat[key] or 0) + n
+            local waited = 0
+            while waited < route.interval and route[key] and alive do task.wait(0.5) waited += 0.5 end
+        end
+    end)
+end
+
+----------------------------------------------------------------
 -- ผู้เล่น / ESP / AFK
 ----------------------------------------------------------------
 local pl = { speed = false, speedV = 24, jump = false, jumpV = 70, noclip = false, infj = false, esp = false, afk = false }
@@ -812,6 +852,7 @@ local T = {
     src = window:Tab({ Id = "src", Name = "Dump ซอร์ส", Category = C2, Icon = "code" }),
     spy = window:Tab({ Id = "spy", Name = "Remote Spy", Category = C2, Icon = "activity" }),
     macro = window:Tab({ Id = "macro", Name = "Macro / ออโต้ฟาร์ม", Category = C3, Icon = "rotate-ccw" }),
+    auto = window:Tab({ Id = "auto", Name = "ออโต้เฉพาะเกม", Category = C3, Icon = "trophy" }),
     prompt = window:Tab({ Id = "prompt", Name = "ออโต้ Prompt", Category = C3, Icon = "zap" }),
     tp = window:Tab({ Id = "tp", Name = "วาร์ป", Category = C3, Icon = "navigation" }),
     pl = window:Tab({ Id = "pl", Name = "ผู้เล่น / ภาพ", Category = C3, Icon = "sparkles" }),
@@ -862,6 +903,11 @@ sS:Toggle({ Id = "s-bc", Name = "ถ้า decompile ไม่ได้ ให�
 sS:Slider({ Id = "s-to", Name = "หมดเวลาต่อสคริปต์ (วินาที)", Min = 3, Max = 30, Step = 1, Default = 12, Callback = function(v) srcOpt.timeout = tonumber(v) or 12 end })
 sS:Button({ Name = "เริ่ม Dump ซอร์ส", Icon = "code", Callback = function() run("ซอร์ส", dumpSource) end })
 sS:Button({ Name = "หยุด", Icon = "rotate-ccw", Callback = function() srcOpt.running = false end })
+sS:Button({ Name = "Dump สคริปต์ตกปลา/ฟาร์ม (PlayerScripts) ทันที", Icon = "code", Callback = function()
+    srcOpt.scope = SCOPES[1]
+    srcOpt.filter = parseList("fishing,net,farm,quest,forge,pet,boat,moto,garage,phone,tuning,poach,tank,keeper,spot,elephant,lock,support")
+    run("PlayerScripts", dumpSource)
+end })
 local sS2 = T.src:Section({ Name = "สคริปต์เดี่ยว", Side = "Right", Icon = "briefcase" })
 local onePath = ""
 sS2:Input({ Id = "s-one", Name = "เส้นทาง", Placeholder = "PlayerScripts.FishingClient", Default = "", Callback = function(v) onePath = tostring(v or "") end })
@@ -935,8 +981,32 @@ sM2:Button({ Name = "เซฟ Macro เป็นไฟล์ (Macro.txt)", Icon
 end })
 sM2:Button({ Name = "ล้าง Macro", Icon = "rotate-ccw", Callback = function() macro.steps = {} macro.playing = false end })
 
+-- ออโต้เฉพาะเกม
+local sG = T.auto:Section({ Name = "วนอัตโนมัติ (วาร์ปไป Prompt → กด → กลับที่เดิม)", Side = "Left", Icon = "trophy" })
+sG:Toggle({ Id = "g-sell", Name = "ออโต้ขายปลาในถัง", Description = "ไปเคาน์เตอร์รับซื้อปลา (FishShop) แล้วกด \"ขายปลาในถัง\"", Default = false,
+    Callback = function(v) route.sell = v == true if route.sell then startRoute("sell", "ขายปลา") end end })
+sG:Toggle({ Id = "g-worm", Name = "ออโต้ขุดไส้เดือน (เหยื่อ)", Description = "วนกองดิน 3 จุดที่เกาะกลาง", Default = false,
+    Callback = function(v) route.worm = v == true if route.worm then startRoute("worm", "ขุดไส้เดือน") end end })
+sG:Toggle({ Id = "g-quest", Name = "ออโต้รับภารกิจ", Description = "กด \"รับภารกิจ\" ที่ QuestHall", Default = false,
+    Callback = function(v) route.quest = v == true if route.quest then startRoute("quest", "รับภารกิจ") end end })
+sG:Toggle({ Id = "g-custom", Name = "ออโต้ตามคำที่ตั้งเอง", Default = false,
+    Callback = function(v) route.custom = v == true if route.custom then startRoute("custom", function() return route.customKw end) end end })
+sG:Input({ Id = "g-kw", Name = "คำใน ActionText (ตรงตัว)", Placeholder = "เก็บเงิน / ป้อนปลา / วางไข่", Default = "", Callback = function(v) route.customKw = trim(v) end })
+sG:Slider({ Id = "g-int", Name = "รอบละกี่วินาที", Min = 3, Max = 120, Step = 1, Default = 20, Callback = function(v) route.interval = tonumber(v) or 20 end })
+sG:Toggle({ Id = "g-back", Name = "กลับที่เดิมหลังจบรอบ", Default = true, Callback = function(v) route.back = v == true end })
+local sG2 = T.auto:Section({ Name = "สถานะ / หมายเหตุ", Side = "Right", Icon = "activity" })
+local routeInfo = sG2:Paragraph({ Title = "จำนวนที่กดแล้ว", Content = "-" })
+sG2:Paragraph({
+    Title = "ออโต้ตกปลา ยังทำไม่ได้ เพราะอะไร",
+    Content = "ตรรกะตกปลา (Cast/Input/State, มินิเกม Tug/TimingGame) อยู่ใน PlayerScripts.FishingClient ซึ่งยังไม่ได้ dump (ไฟล์ที่ส่งมาเป็นโมดูลใน ReplicatedStorage.Shared ที่ไม่ได้ยิง Remote เอง)\nวิธีเก็บ: แท็บ Dump ซอร์ส → ขอบเขต PlayerScripts → กรอง fishing,net,farm,quest,forge,pet → เริ่ม Dump แล้วส่ง Source_*.lua + RemoteUsage.txt มา",
+})
+sG2:Paragraph({
+    Title = "ข้อควรระวัง",
+    Content = "การวาร์ปซ้ำ ๆ ผ่าน ResetGuard/Admin ของเกมอาจโดนตรวจ ควรตั้งรอบนาน ๆ และใช้แอคเคาท์สำรอง ถ้าเคาน์เตอร์ขายไม่ตอบ ให้ลองเปิดสวิตช์ ออโต้ Prompt แล้วยืนใกล้เคาน์เตอร์ดู",
+})
+
 -- Auto prompt
-local sA = T.prompt:Section({ Name = "ออโต้กด Prompt", Side = "Left", Icon = "zap" })
+local sA =T.prompt:Section({ Name = "ออโต้กด Prompt", Side = "Left", Icon = "zap" })
 sA:Toggle({ Id = "a-on", Name = "เปิด", Description = "กด ProximityPrompt ที่อยู่ในระยะ (ตามคำที่กรอง) เช่น ขาย/เควสต์/เก็บ", Default = false, Callback = function(v) ap.on = v == true end })
 sA:Input({ Id = "a-kw", Name = "คำที่กรอง (คั่น ,) ว่าง = ทุก Prompt", Placeholder = "seller,quest,harvest", Default = "", Callback = function(v) ap.keywords = parseList(v) end })
 sA:Slider({ Id = "a-range", Name = "ระยะ (stud)", Min = 4, Max = 40, Step = 1, Default = 12, Callback = function(v) ap.range = tonumber(v) or 12 end })
@@ -1014,6 +1084,7 @@ task.spawn(function()
         pcall(function() cardFile:SetValue(lastFile) end)
         pcall(function() srcProg:SetContent(srcOpt.progress ~= "" and srcOpt.progress or "ไม่ได้ทำงาน") end)
         pcall(function() macroInfo:SetContent(("%d ขั้น | %s | %s"):format(#macro.steps, macro.recording and "กำลังอัด" or macro.playing and "กำลังเล่น" or "หยุด", macro.last)) end)
+        pcall(function() routeInfo:SetContent(("ขาย %d | ไส้เดือน %d | ภารกิจ %d | กำหนดเอง %d"):format(route.stat.sell or 0, route.stat.worm or 0, route.stat.quest or 0, route.stat.custom or 0)) end)
         pcall(function() apInfo:SetContent(("กดไปแล้ว %d ครั้ง | Prompt ในแคช %d | fireproximityprompt=%s"):format(ap.fired, #ap.cache, tostring(CAP.fpp))) end)
         task.wait(0.8)
     end
