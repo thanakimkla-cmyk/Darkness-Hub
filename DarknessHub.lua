@@ -903,11 +903,11 @@ local function goTo(pos, label)
     if okP and path and path.Status == Enum.PathStatus.Success then
         local lastMove, lastPos = os.clock(), r.Position
         for _, wp in ipairs(path:GetWaypoints()) do
-            if not (fish.on and alive) then break end
+            if not ((fish.on or fish.busy) and alive) then break end
             if wp.Action == Enum.PathWaypointAction.Jump then h.Jump = true end
             h:MoveTo(wp.Position)
             local t0 = os.clock()
-            while fish.on and alive do
+            while (fish.on or fish.busy) and alive do
                 local rr = root()
                 if not rr then break end
                 if (Vector3.new(rr.Position.X, 0, rr.Position.Z) - Vector3.new(wp.Position.X, 0, wp.Position.Z)).Magnitude < 3 then break end
@@ -920,7 +920,7 @@ local function goTo(pos, label)
         local rr = root()
         done = rr ~= nil and (rr.Position - pos).Magnitude < 6
     end
-    if not done and fish.on and alive then
+    if not done and (fish.on or fish.busy) and alive then
         fish.moveMsg = "เดินไม่ถึง → วาร์ปไป " .. tostring(label)
         tpTo(pos)
         task.wait(0.4)
@@ -997,14 +997,15 @@ end
 -- ขายเมื่อถังเต็ม: ไปเคาน์เตอร์ (เดิน/วาร์ป) → กด Prompt "ขายปลาในถัง" → ส่ง sell all → กลับจุดเดิม
 local function sellTrip()
     local r = root()
-    if not r then return end
+    if not r or fish.busy then return end
+    fish.busy = true
     local home = r.Position
     ap.cacheAt = 0
     local counter
     for _, p in ipairs(allPrompts()) do
         if p.ActionText:find("ขายปลา", 1, true) then counter = p break end
     end
-    if not counter then inputFire("sell", { all = true }) return end
+    if not counter then inputFire("sell", { all = true }) fish.busy = false return end
     local pos = posOf(counter.Parent)
     if pos then goTo(pos + Vector3.new(0, 3, 0), "เคาน์เตอร์ขายปลา") end
     task.wait(0.3)
@@ -1013,6 +1014,7 @@ local function sellTrip()
     inputFire("sell", { all = true })
     task.wait(0.6)
     goTo(home, "จุดตกปลาเดิม")
+    fish.busy = false
 end
 
 local function onFishState(kind, data)
@@ -1052,7 +1054,7 @@ end)
 task.spawn(function()
     local lastJerk, lastPull, lastLand = 0, 0, 0
     while alive and not window._destroyed do
-        if fish.on and not fish.moving then
+        if fish.on and not fish.moving and not fish.busy then
             local now = os.clock()
             local ph = fish.phase
             -- ซิงก์กับ Attribute FishPhase ของเกม ถ้าเกมบอกว่า idle แต่บอทค้างเฟสอื่นนานเกิน
@@ -1325,9 +1327,7 @@ sF:Slider({ Id = "f-cap", Name = "ความจุถัง (ดูจาก�
 local sF2 = T.fish:Section({ Name = "สถานะ", Side = "Right", Icon = "activity" })
 local fishInfo = sF2:Paragraph({ Title = "ตอนนี้", Content = "-" })
 sF2:Button({ Name = "ขายปลาตอนนี้ (ไปเคาน์เตอร์แล้วกลับ)", Icon = "zap", Callback = function()
-    local was = fish.on
-    fish.on = true
-    task.spawn(function() sellTrip() fish.on = was end)
+    task.spawn(sellTrip)
 end })
 sF2:Button({ Name = "ยกเลิก/เก็บเหยื่อ (cancel)", Icon = "rotate-ccw", Callback = function() inputFire("cancel") setReel(0) setPhase("idle") end })
 sF2:Paragraph({
