@@ -1,6 +1,8 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v12)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v13)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v13: แก้ remote / ขยาย hitbox ใช้กับผู้เล่นทุกคนได้ เมื่ออยู่ในเซิร์ฟส่วนตัว (VIP มีเจ้าของ) เท่านั้น · ระบบขยาย hitbox (ฝั่งเครื่องเรา)
 
     v12: AI แม่น/แรง/กันถูกจังหวะ ใช้ได้กับทุกเป้า (ไม่แก้ค่า remote)
         - เงยกล้องเล็งหัวจริง (จุดเล็งของเกมเคยอยู่ระดับลำตัว) · ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) ชิดเกินถอยหาระยะ
@@ -1688,6 +1690,11 @@ cb = {
     blockKey = true,       -- กันด้วยปุ่มบล็อกจริงของเกม (เกมตั้งสถานะกันในเครื่องเราทันที) สำรองด้วย remote
     rhythmOn = true,       -- จำจังหวะการออกท่าของศัตรู → ไม่เริ่มท่าช้าที่จะโดนตัดกลางทาง ยกการ์ดรอแทน
     sweetOn = true,        -- ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) · ประชิดเกินสำหรับหมัดตรง/เตะ = ไม่ออก ถอยหรือใช้ฮุก/อัปเปอร์/เข่า
+    remAll = false,        -- v13: แก้ remote/ขยาย hitbox กับผู้เล่นทุกคน · ทำงานเฉพาะในเซิร์ฟส่วนตัว (VIP) เท่านั้น
+    hbOn = false,          -- v13: ขยาย hitbox ของเป้า (ฝั่งเครื่องเรา)
+    hbScale = 2,           -- เท่าของขนาดเดิม
+    hbPart = "Head",       -- ชิ้นส่วนที่ขยาย
+    hbAlpha = 0.5,         -- ความโปร่งใสของชิ้นที่ขยาย (0 = ทึบ)
     remPlayers = {},       -- v11.1: ผู้เล่นที่ให้แก้ remote ด้วย (ชื่อ/ชื่อแสดง ตัวพิมพ์เล็ก) เช่น เพื่อนที่ซ้อมด้วย
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
@@ -1707,6 +1714,7 @@ local AF = {
     resting = false, clinching = false, catching = false, sig = nil, sigAt = 0, lastCatch = 0, lastGrab = 0, lastShove = 0, lastGround = 0, mods = nil, catalog = nil, lastDef = "-",
     -- v10: บันทึกการป้องกัน (kind/วิธี/ผล) + คะแนนวิธีป้องกันต่อชนิดท่า + ค่า Head ของเรารอบก่อน
     eAtk = nil, eLastT = nil, eGap = nil, blockKeyDown = nil,
+    hb = {},
     tgt = nil, wantHead = true, modCount = { head = 0, power = 0, drop = 0, aim = 0 },
     defLog = {}, defScore = {}, headLast = nil, headDrops = 0, hurtAt = 0, tgtHead = nil, danger = false, lastPoke = 0, comboHint = 0,
 }
@@ -3394,6 +3402,8 @@ local function fightStep()
 end
 
 function combatShutdown()
+    cb.hbOn = false
+    pcall(X.hbRestoreAll)
     cb.blockOn, cb.strikeOn = false, false
     X.setMove(nil)
     if cb.blocking then fireBlock(false) end
@@ -3412,11 +3422,19 @@ function X.isBot(m)
 end
 
 -- เป้าที่ให้แก้ remote: บอท หรือ ผู้เล่นที่อยู่ในรายชื่อ (ชื่อผู้ใช้/ชื่อแสดง)
+-- เซิร์ฟส่วนตัว (VIP) ที่มีเจ้าของ · ห้องที่เกมจองไว้ (reserved เช่นห้องแมตช์) OwnerId = 0 ไม่นับ
+function X.privateServer()
+    local ok, id, owner = pcall(function() return game.PrivateServerId, game.PrivateServerOwnerId end)
+    return ok and type(id) == "string" and id ~= "" and type(owner) == "number" and owner ~= 0
+end
+
 function X.modTarget(m)
     if X.isBot(m) then return true end
-    if typeof(m) ~= "Instance" or #cb.remPlayers == 0 then return false end
+    if typeof(m) ~= "Instance" then return false end
     local pl = Players:GetPlayerFromCharacter(m)
-    if not pl then return false end
+    if not pl or pl == player then return false end
+    if cb.remAll and X.privateServer() then return true end
+    if #cb.remPlayers == 0 then return false end
     local n, d = pl.Name:lower(), pl.DisplayName:lower()
     for _, w in ipairs(cb.remPlayers) do
         if w == n or w == d then return true end
@@ -3477,6 +3495,52 @@ function X.modOut(remote, a)
     end
     return nil
 end
+-- ----- v13: ขยาย hitbox (เปลี่ยนขนาดชิ้นส่วนของเป้าในเครื่องเรา ให้แขน/ขาเราแตะโดนง่ายขึ้น) -----
+-- ไม่ชน (CanCollide false) + ไม่มีมวล กันฟิสิกส์ ragdoll ของเป้าเพี้ยน · คืนขนาดเดิมเมื่อปิด/เป้าไม่เข้าเงื่อนไข
+function X.hbRestore(p)
+    local o = AF.hb[p]
+    if not o then return end
+    AF.hb[p] = nil
+    if p.Parent then
+        pcall(function()
+            p.Size, p.CanCollide, p.Massless, p.Transparency = o.Size, o.CanCollide, o.Massless, o.Transparency
+        end)
+    end
+end
+
+function X.hbRestoreAll()
+    for p in pairs(AF.hb) do X.hbRestore(p) end
+end
+
+function X.hbTick()
+    local keep = {}
+    if cb.hbOn then
+        for _, m in ipairs(candidateModels()) do
+            if X.modTarget(m) and isAlive(m) then
+                local p = m:FindFirstChild(cb.hbPart)
+                if p and p:IsA("BasePart") then
+                    keep[p] = true
+                    local o = AF.hb[p]
+                    if not o then
+                        o = { Size = p.Size, CanCollide = p.CanCollide, Massless = p.Massless, Transparency = p.Transparency }
+                        AF.hb[p] = o
+                    end
+                    local want = o.Size * cb.hbScale
+                    if p.Size ~= want then
+                        pcall(function()
+                            p.Size, p.CanCollide, p.Massless = want, false, true
+                            p.Transparency = math.max(o.Transparency, cb.hbAlpha)
+                        end)
+                    end
+                end
+            end
+        end
+    end
+    for p in pairs(AF.hb) do
+        if not keep[p] or not p.Parent then X.hbRestore(p) end
+    end
+end
+
 env.__TripleXCG_mod = function(remote, a)
     if not alive then return nil end
     local par = remote.Parent
@@ -3488,6 +3552,9 @@ task.spawn(function()
     while alive and not window._destroyed do
         local now = os.clock()
         if cb.blocking and now >= cb.blockUntil then fireBlock(false) end
+        if cb.hbOn or next(AF.hb) ~= nil then
+            if now - (AF.hbAt or 0) > 0.3 then AF.hbAt = now pcall(X.hbTick) end
+        end
         if cb.strikeOn or cb.blockOn then
             local _, me0 = myRoot()
             if me0 then
@@ -3768,7 +3835,21 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-bots", Name = "ตีบอท/คู่ซ้อม (AIFighters, BoutBots, CareerTraining, ComparisonDummies)", Default = true, Callback = function(v) cb.bots = v == true end })
     a:Toggle({ Id = "af-hud", Name = "แสดงสถานะ + ตารางระยะบนจอ", Default = true, Callback = function(v) cb.hud = v == true setHud(cb.hud) end })
 
-    local r = S("แก้ค่า remote · บอท + ผู้เล่นในรายชื่อ (ทดลอง v11)", "Left")
+    local r = S("แก้ค่า remote + hitbox · บอท / ผู้เล่นในรายชื่อ / ทุกคนในเซิร์ฟส่วนตัว", "Left")
+    r:Toggle({ Id = "rm-all", Name = "ใช้กับผู้เล่นทุกคน (เฉพาะเซิร์ฟส่วนตัว VIP)", Description = "ทำงานเมื่ออยู่ในเซิร์ฟส่วนตัวที่มีเจ้าของเท่านั้น · เซิร์ฟสาธารณะ/ห้องแมตช์ของเกม = ใช้เฉพาะบอท + รายชื่อ", Default = false,
+        Callback = function(v)
+            cb.remAll = v == true
+            if cb.remAll then
+                local priv = X.privateServer()
+                uiNotify(priv and "Success" or "Warning", "ทุกคน", priv and "อยู่ในเซิร์ฟส่วนตัว: ใช้กับทุกคนแล้ว" or "ไม่ใช่เซิร์ฟส่วนตัว: ใช้เฉพาะบอท + รายชื่อ", 4)
+            end
+        end })
+    r:Toggle({ Id = "hb-on", Name = "ขยาย hitbox ของเป้า", Description = "ขยายชิ้นส่วนของเป้าในเครื่องเรา ให้แขน/ขาแตะโดนง่าย (ใช้กับเป้ากลุ่มเดียวกับการแก้ remote)", Default = false,
+        Callback = function(v) cb.hbOn = v == true if not cb.hbOn then pcall(X.hbRestoreAll) end end })
+    r:Dropdown({ Id = "hb-part", Name = "ชิ้นส่วนที่ขยาย", Options = { "Head", "UpperTorso", "HumanoidRootPart" }, Default = "Head",
+        Callback = function(c) pcall(X.hbRestoreAll) cb.hbPart = c end })
+    r:Slider({ Id = "hb-scale", Name = "ขนาด hitbox (เท่า)", Min = 1, Max = 5, Step = 0.1, Default = 2, Callback = function(v) cb.hbScale = tonumber(v) or 2 end })
+    r:Slider({ Id = "hb-alpha", Name = "ความโปร่งใสชิ้นที่ขยาย", Min = 0, Max = 1, Step = 0.05, Default = 0.5, Callback = function(v) cb.hbAlpha = tonumber(v) or 0.5 end })
     r:Input({ Id = "rm-players", Name = "ใช้กับผู้เล่นด้วย (ชื่อ คั่นด้วย ,)", Placeholder = "ชื่อผู้ใช้หรือชื่อแสดง เช่น friend1, friend2", Default = "",
         Callback = function(v) cb.remPlayers = parseList(v) end })
     r:Toggle({ Id = "rm-head", Name = "บังคับเข้าหัว", Description = "Strike/Move ที่โดนลำตัว/แขน (การ์ด) → ส่งเป็นหัว · จุดเล็ง (ScreenPos) = หัวเป้า (log: จุดเล็งอยู่ระดับลำตัวตลอด)", Default = true, Callback = function(v) cb.remHead = v == true end })
