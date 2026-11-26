@@ -1678,6 +1678,7 @@ cb = {
     remPower = true,       -- Strike: speed (แรงกระแทก) = MaxImpactSpeed ของเกม, quality ≥ remQuality
     remQuality = 0.99,     -- log: quality สูงสุดที่เกมส่งเอง 0.996
     noBotHit = false,      -- ไม่ส่ง AIStruck (client ของเรารายงานว่าบอทตีโดนเรา) · ทดลอง
+    remPlayers = {},       -- v11.1: ผู้เล่นที่ให้แก้ remote ด้วย (ชื่อ/ชื่อแสดง ตัวพิมพ์เล็ก) เช่น เพื่อนที่ซ้อมด้วย
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
     slipMinWindup = 0.1,   -- ถ้าเหลือเวลาน้อยกว่านี้ ไม่ทันหลบ → กันแทน
@@ -3326,6 +3327,19 @@ function X.isBot(m)
     return m:FindFirstChildOfClass("Humanoid") ~= nil or m:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
+-- เป้าที่ให้แก้ remote: บอท หรือ ผู้เล่นที่อยู่ในรายชื่อ (ชื่อผู้ใช้/ชื่อแสดง)
+function X.modTarget(m)
+    if X.isBot(m) then return true end
+    if typeof(m) ~= "Instance" or #cb.remPlayers == 0 then return false end
+    local pl = Players:GetPlayerFromCharacter(m)
+    if not pl then return false end
+    local n, d = pl.Name:lower(), pl.DisplayName:lower()
+    for _, w in ipairs(cb.remPlayers) do
+        if w == n or w == d then return true end
+    end
+    return false
+end
+
 X.GUARD_PART = { UpperTorso = true, LowerTorso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
     RightUpperArm = true, RightLowerArm = true, RightHand = true }
 
@@ -3338,7 +3352,7 @@ function X.modOut(remote, a)
     local wantHead = cb.remHead and (AF.wantHead or not cb.strikeOn)
     if n == "ScreenPos" then
         local t = AF.tgt
-        if wantHead and typeof(a[1]) == "Vector3" and t and t.Parent and X.isBot(t) then
+        if wantHead and typeof(a[1]) == "Vector3" and t and t.Parent and X.modTarget(t) then
             local h, r = t:FindFirstChild("Head"), myRoot()
             if h and r and (h.Position - r.Position).Magnitude < 15 then
                 a[1] = h.Position
@@ -3350,7 +3364,7 @@ function X.modOut(remote, a)
     end
     if n == "Strike" then
         local tgt = a[2]
-        if not X.isBot(tgt) then return nil end
+        if not X.modTarget(tgt) then return nil end
         local changed = false
         local h = tgt:FindFirstChild("Head")
         if wantHead and h and X.GUARD_PART[a[3]] then
@@ -3368,7 +3382,7 @@ function X.modOut(remote, a)
     end
     if n == "Move" then
         local p = a[3]
-        if wantHead and typeof(p) == "Instance" and p:IsA("BasePart") and X.GUARD_PART[p.Name] and X.isBot(p.Parent) then
+        if wantHead and typeof(p) == "Instance" and p:IsA("BasePart") and X.GUARD_PART[p.Name] and X.modTarget(p.Parent) then
             local h = p.Parent:FindFirstChild("Head")
             if h then
                 a[3] = h
@@ -3666,7 +3680,9 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-bots", Name = "ตีบอท/คู่ซ้อม (AIFighters, BoutBots, CareerTraining, ComparisonDummies)", Default = true, Callback = function(v) cb.bots = v == true end })
     a:Toggle({ Id = "af-hud", Name = "แสดงสถานะ + ตารางระยะบนจอ", Default = true, Callback = function(v) cb.hud = v == true setHud(cb.hud) end })
 
-    local r = S("แก้ค่า remote · เฉพาะบอท (ทดลอง v11)", "Left")
+    local r = S("แก้ค่า remote · บอท + ผู้เล่นในรายชื่อ (ทดลอง v11)", "Left")
+    r:Input({ Id = "rm-players", Name = "ใช้กับผู้เล่นด้วย (ชื่อ คั่นด้วย ,)", Placeholder = "ชื่อผู้ใช้หรือชื่อแสดง เช่น friend1, friend2", Default = "",
+        Callback = function(v) cb.remPlayers = parseList(v) end })
     r:Toggle({ Id = "rm-head", Name = "บังคับเข้าหัว", Description = "Strike/Move ที่โดนลำตัว/แขน (การ์ด) → ส่งเป็นหัว · จุดเล็ง (ScreenPos) = หัวเป้า (log: จุดเล็งอยู่ระดับลำตัวตลอด)", Default = true, Callback = function(v) cb.remHead = v == true end })
     r:Toggle({ Id = "rm-power", Name = "แรงกระแทกสูงสุด", Description = "Strike speed = MaxImpactSpeed ของเกม (log: เกมส่ง 8 = ขั้นต่ำ เกือบทุกครั้ง) · quality ≥ 0.99", Default = true, Callback = function(v) cb.remPower = v == true end })
     r:Toggle({ Id = "rm-nobothit", Name = "กันโดนบอท (ไม่ส่ง AIStruck)", Description = "เครื่องเราเป็นคนรายงานว่าบอทตีโดน ถ้า server เชื่อค่านี้อย่างเดียว บอทจะตีไม่เข้า (ไม่เสียหัว/สตามินาจากการโดน)", Default = false, Callback = function(v) cb.noBotHit = v == true end })
