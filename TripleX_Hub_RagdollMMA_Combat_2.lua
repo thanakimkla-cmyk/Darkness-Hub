@@ -1,6 +1,13 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v9)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v10)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v10: แก้ออโต้ต่อสู้ตามผลเทส (แพ้ — โดนแตะหัวจนน็อก / ฝั่งเราตีลำตัวเป็นหลัก) ยังไม่เคยรันในเกม
+        - เน้นหัวศัตรู: เล็งหัวเป็นหลัก (สไลเดอร์ "เน้นหัว") ลำตัว/ขาใช้เฉพาะเศษที่เหลือ · ไม่หันไปตีลำตัวเองเมื่อเป้ากันสูงอีกแล้ว
+        - ไม่แลกหมัดมั่ว: v9 สวนก้านคอแล้ว return ข้ามการป้องกัน ทำให้โดนหมัดเต็ม ๆ → v10 สวนทันทีเฉพาะเมื่อท่าเราถึงก่อนจริง ไม่งั้นหลบ/กันก่อนแล้วสวนตอนเขาดึงกลับ
+        - ป้องกันเองเมื่อเปิดออโต้ต่อสู้ (ไม่ต้องเปิดสวิตช์ป้องกันแยก) · เรียนรู้ว่า หลบ/กัน แบบไหนได้ผลกับท่าชนิดไหน (อ่านจากค่า Head ของเราที่ลด)
+        - โหมดระวัง: หัวเราเหลือน้อย → กันก่อนเสมอ ไม่แลก ไม่เปิดคอมโบ
+        - ออกท่าแม่นขึ้น: ทำนายตำแหน่งเป้าตอนท่าถึงตัว · เป้ากันสูงแน่น → ไม่ยิงใส่การ์ด รอจังหวะ (แหย่หมัดเร็วเป็นระยะ / Shot) · เล็งระยะที่หัว ไม่ใช่ขา
 
     v9: แตะก้านคอสวนตอนศัตรูออกหมัด (หมัดที่ 2 ของ 1-2 สวนเกือบทุกครั้ง) · หลบหมัดแล้วสวนก้านคอ
         คอมโบ 1-2 / 1-2-ฮุก / 1-2-ก้านคอ / ต่อยลำตัว-ก้านคอ / เตะขา-ครอส-ก้านคอ ต่อท่าตอนท่าก่อนดึงกลับ
@@ -1614,7 +1621,7 @@ cb = {
     wired = false,
     -- ตั้งค่า Auto Fight (uncalibrated ทั้งหมด)
     mode = "auto", style = STYLE_AUTO,
-    lungeShare = 0.7,      -- ออกท่าเมื่อขาดระยะไม่เกินสัดส่วนนี้ของ "ก้าวเข้า" (StepIn) ของท่านั้น
+    lungeShare = 0.55,     -- ออกท่าเมื่อขาดระยะไม่เกินสัดส่วนนี้ของ "ก้าวเข้า" (StepIn) ของท่านั้น (v10: 0.7→0.55 ยิงลมน้อยลง)
     closeFrac = 0.55,      -- ถือว่า "ประชิด" เมื่อระยะ <= สัดส่วนนี้ของระยะแขน (เลือก อัปเปอร์คัต/ฮุก/เข่า)
     chase = 40,            -- รัศมีหาเป้า (v5 ใช้ 18 = LockOnRange ทำให้เป้าที่ยืนไกลไม่ถูกเดินเข้าหา)
     blockGap = 3,          -- กันเมื่อท่าที่เล็งมา "ถึงตัวเรา" หรือขาดไม่เกินค่านี้ (stud)
@@ -1623,7 +1630,7 @@ cb = {
     -- v6: เตะ / ป้องกัน / เค้าเตอร์ / จับล็อก / สตามินา / การเดิน
     kickShare = 0.4,       -- โอกาสเลือกเตะเมื่อทั้งหมัดและเตะถึง
     highKick = 0.4,        -- สัดส่วนเตะสูง (ไม่กดตัวปรับ = เตะหัว)
-    bodyKick = 0.25,       -- สัดส่วนเตะลำตัว (กด BodyShot ค้าง) ที่เหลือ = เตะต่ำ (กด KickLegs ค้าง)
+    bodyKick = 0.5,        -- v10: ในส่วนที่ "ไม่ได้เล็งหัว" สัดส่วนเตะลำตัว (กด BodyShot ค้าง) ที่เหลือ = เตะต่ำ (กด KickLegs ค้าง)
     bodyPunch = 0.2,       -- โอกาสต่อยลำตัว (กด BodyShot ค้าง)
     catchOn = true,        -- จับขาเตะ (กด Grab ตอนเตะลำตัว/ต่ำมาถึง) ทดลอง
     sigOn = true,          -- ใช้ท่า Signature (ปุ่ม R) เมื่อเกจ Signature เต็ม
@@ -1636,6 +1643,14 @@ cb = {
     snapCombo = 0.85,      -- โอกาสสวนหมัดที่สองของคอมโบ (1-2)
     counterKick = 0.6,     -- เค้าเตอร์หลังหลบ/กันหมัด ใช้เตะก้านคอ
     comboRate = 0.45,      -- โอกาสเปิดคอมโบเมื่อบุกเอง
+    -- v10: เน้นหัว / ไม่แลกหมัดมั่ว / อ่านจังหวะ (uncalibrated ทั้งหมด)
+    headFocus = 0.9,       -- โอกาสเล็งหัวเมื่อออกท่า (ที่เหลือแบ่งลำตัว/ขา) · เป้าบาดเจ็บหัว/เหนื่อย/มึน/กันต่ำ → ไล่หัวเต็ม
+    smartDef = true,       -- เปิดออโต้ต่อสู้แล้วป้องกันเองด้วย (ไม่ต้องเปิดสวิตช์ป้องกันแยก)
+    safeTrade = true,      -- สวนทันทีเฉพาะเมื่อท่าเราถึงก่อนท่าศัตรูจริง ไม่งั้นหลบ/กันก่อนแล้วสวนตอนเขาดึงกลับ
+    predictOn = true,      -- ทำนายตำแหน่งเป้า ณ ตอนท่าถึงตัว (ตามความเร็วเป้า) ก่อนตัดสินว่าถึงไหม
+    holdGuard = true,      -- เป้ากันสูงแน่น: ไม่ยิงท่าใส่การ์ด รอการ์ดเปิด/เขาดึงท่ากลับ แหย่หมัดเร็วเป็นระยะ
+    pokeEvery = 1.2,       -- แหย่หมัดเร็วทุกกี่วินาที (ตอนเป้ากันสูงแน่น)
+    dangerHead = 0.5,      -- หัวเราต่ำกว่าสัดส่วนนี้ = โหมดระวัง (กันก่อนเสมอ ไม่แลก ไม่คอมโบ)
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
     slipMinWindup = 0.1,   -- ถ้าเหลือเวลาน้อยกว่านี้ ไม่ทันหลบ → กันแทน
@@ -1652,6 +1667,8 @@ local AF = {
     fmSent = false, lastLock = 0, rows = {},
     threat = nil, counter = nil, counterBias = nil, learn = {}, pending = {}, out = nil, missStreak = 0, landed = 0,
     resting = false, clinching = false, catching = false, sig = nil, sigAt = 0, lastCatch = 0, lastGrab = 0, lastShove = 0, lastGround = 0, mods = nil, catalog = nil, lastDef = "-",
+    -- v10: บันทึกการป้องกัน (kind/วิธี/ผล) + คะแนนวิธีป้องกันต่อชนิดท่า + ค่า Head ของเรารอบก่อน
+    defLog = {}, defScore = {}, headLast = nil, headDrops = 0, hurtAt = 0, tgtHead = nil, danger = false, lastPoke = 0, comboHint = 0,
 }
 -- ฟังก์ชันใหม่ของ v6 เก็บในตาราง X (กันชนขีดจำกัด local ของฟังก์ชัน)
 local X = {}
@@ -1896,6 +1913,71 @@ function X.stamFrac(model)
     return math.clamp(s / mx, 0, 1)
 end
 
+-- v10: สัดส่วนพลังหัว (Head / HeadCap) คืน nil ถ้าอ่านไม่ได้ · ไม่มี HeadCap → เทียบกับค่าสูงสุดที่เคยเห็น (ไม่เดา 100)
+function X.headFrac(model)
+    if typeof(model) ~= "Instance" then return nil end
+    local h, cap = model:GetAttribute("Head"), model:GetAttribute("HeadCap")
+    if type(h) ~= "number" then return nil end
+    if type(cap) ~= "number" or cap <= 0 then
+        AF.headMax = math.max(AF.headMax or 0, h)
+        cap = AF.headMax
+    end
+    if cap <= 0 then return nil end
+    return math.clamp(h / cap, 0, 1)
+end
+
+-- ป้องกันเองเมื่อเปิดออโต้ต่อสู้ (smartDef) หรือเปิดสวิตช์ป้องกันแยก
+function X.defOn()
+    return cb.blockOn or (cb.smartDef and cb.strikeOn)
+end
+
+-- โหมดระวัง: หัวเราเหลือน้อย (ยืนยันแล้วว่า Head ลดได้จริงอย่างน้อย 1 ครั้ง ไม่งั้นอาจเป็นค่าคนละความหมาย) หรือกำลังมึน
+function X.danger(me)
+    if typeof(me) ~= "Instance" then return false end
+    local hf = X.headFrac(me)
+    if hf and AF.headDrops > 0 and hf < cb.dangerHead then return true end
+    local r = me:GetAttribute("Rocked")
+    return r == true or r == "Rocked" or (type(r) == "number" and r >= 0.35)
+end
+
+-- สุ่มบังคับระดับท่า → หัวตามสไลเดอร์ "เน้นหัว" (คอมโบเดิมมีท่าลำตัว/ขาแทรก)
+function X.headify(h)
+    if h ~= nil and h ~= "high" and math.random() < cb.headFocus then return "high" end
+    return h
+end
+
+-- บันทึกผลการป้องกัน: hurt = หัวเราลดหลังใช้วิธีนี้ · ไม่โดนใน 1.4 วิ = ได้ผล · ใช้เลือกหลบ/กันต่อชนิดท่า
+function X.scoreDef(e, hurt)
+    if e.scored then return end
+    e.scored = true
+    local S = AF.defScore[e.kind]
+    if not S then S = { slip = 0, block = 0 } AF.defScore[e.kind] = S end
+    if S[e.def] ~= nil then S[e.def] = math.clamp(S[e.def] + (hurt and -1 or 0.35), -4, 3) end
+end
+
+-- เรียกทุกรอบของลูปหลัก: จับจังหวะที่หัวเราลด แล้วโทษวิธีป้องกันล่าสุดที่ยังไม่ตัดสิน
+function X.watch(me)
+    local now = os.clock()
+    local h = me:GetAttribute("Head")
+    if type(h) == "number" then
+        local last = AF.headLast
+        AF.headLast = h
+        if last and h < last - 0.01 then
+            AF.headDrops += 1
+            AF.hurtAt = now
+            for i = #AF.defLog, 1, -1 do
+                local e = AF.defLog[i]
+                if not e.scored and now - e.t < 1.4 then X.scoreDef(e, true) break end
+            end
+        end
+    end
+    for i = #AF.defLog, 1, -1 do
+        local e = AF.defLog[i]
+        if not e.scored and now - e.t > 1.4 then X.scoreDef(e, false) end
+        if now - e.t > 6 then table.remove(AF.defLog, i) end
+    end
+end
+
 -- ขาข้างที่ใกล้เราที่สุดของเป้า (ใช้เล็งเตะต่ำ)
 function X.legPart(tgt, from)
     local best, bd
@@ -1991,31 +2073,47 @@ local SLIP_FOR = {
 
 function X.blockFor(t, name, kind, low)
     if not cb.blocking or (cb.blockingLow or false) ~= (low == true) then fireBlock(true, low) end
+    -- ศัตรูต่อหมัดเป็นคอมโบ (หมัด 2 ต่อเนื่อง) → ค้างการ์ดต่ออีกนิด กันการ์ดหลุดก่อนหมัดถัดไปมาถึง
+    if os.clock() < AF.comboHint then t = t + 0.2 end
     cb.blockUntil = math.max(cb.blockUntil, os.clock() + t)
     AF.lastDef, AF.counterBias = "กัน " .. tostring(name), "Block"
     cb.status = ("กัน %s [%s] (%.2fs)"):format(tostring(name), tostring(kind), t)
 end
 
-function X.defend(me, kind, windup, active, name)
+-- e = รายการใน AF.defLog ของท่านี้ (ใช้บันทึกวิธีที่เลือก เพื่อดูว่าได้ผลไหม)
+function X.defend(me, kind, windup, active, name, e)
     local left = windup - X.ping()
     local sf = X.stamFrac(me)
     -- เตะต่ำ: เช็คด้วยการกันต่ำตอนขาถึง (วิธีที่เกมแนะนำ)
     if kind == "kick_low" and cb.checkLow then
+        if e then e.def = "block" end
         X.blockFor(math.max(0, left) + active + 0.05, name, "เช็คเตะต่ำ", true)
         return
     end
     local dirs = SLIP_FOR[kind]
-    local wantSlip = cb.defMode ~= DEF_BLOCK and dirs ~= nil and cb.api.slip ~= nil
-        and left >= cb.slipMinWindup
-    -- โหมดอัจฉริยะ: หมัดตรงตอนสตามินาน้อย กันถูกกว่าหลบ / เตะกับเข่าหลบเสมอถ้าทัน (กันเตะเสียสตามินาเยอะ)
-    -- สตามินาไม่พอหลบ (4.5) → กัน
     local stam = me:GetAttribute("Stamina")
-    if type(stam) == "number" and stam < 5 and not cb.stamLock then wantSlip = false end
+    local slipOk = dirs ~= nil and cb.api.slip ~= nil and left >= cb.slipMinWindup
+        and (cb.api.slipReady == nil or cb.api.slipReady()) -- Slip ยังติดคูลดาวน์ = ไม่ทัน → กันทันที ไม่ต้องรอแล้วค่อยพลาด
+    -- สตามินาไม่พอหลบ (Slip.Stamina 4.5) → กัน
+    if type(stam) == "number" and stam < 5 and not cb.stamLock then slipOk = false end
+    local wantSlip = cb.defMode ~= DEF_BLOCK and slipOk
+    if wantSlip and cb.defMode == DEF_SMART then
+        -- v10: เรียนรู้จากผลจริง (หัวเราลดหลังใช้วิธีไหน) → เลือกวิธีที่ได้ผลกว่าสำหรับท่าชนิดนี้
+        local S = AF.defScore[kind]
+        if S and S.block > S.slip + 0.5 then wantSlip = false end
+        -- โหมดระวัง: การกันเชื่อถือได้กว่าการจับจังหวะหลบ (ยกเว้นหลบได้ผลชัดเจนกว่า)
+        if AF.danger and not (S and S.slip > S.block + 1) then wantSlip = false end
+    elseif not wantSlip and slipOk and cb.defMode == DEF_SMART then
+        local S = AF.defScore[kind]
+        if S and S.slip > S.block + 1.5 and not AF.danger then wantSlip = true end
+    end
     if not wantSlip then
+        if e then e.def = "block" end
         X.blockFor(math.max(0, left) + active + 0.05, name, kind) -- ปล่อยการ์ดเร็วสุด (กันอยู่ regen เหลือ 35%)
         return
     end
     local dir = dirs[math.random(1, #dirs)]
+    if e then e.def = "slip" end
     AF.lastDef = "หลบ " .. dir .. " ← " .. tostring(name)
     task.delay(math.max(0, left - cb.slipLead), function()
         if not alive then return end
@@ -2024,6 +2122,7 @@ function X.defend(me, kind, windup, active, name)
             AF.counterBias = dir
             cb.status = ("หลบ %s ← %s [%s]"):format(dir, tostring(name), kind)
         else
+            if e then e.def = "block" end
             X.blockFor(active + 0.12, name, kind)
             cb.status = ("หลบไม่ได้ (%s) → กัน %s"):format(tostring(err), tostring(name))
         end
@@ -2062,21 +2161,8 @@ local function onIncomingMove(attacker, moveName, aimPos, part)
     if cb.counterOn then
         AF.counter = { tgt = attacker, kind = kind, from = now + windup + active * 0.6, to = now + windup + active + recover + 0.2 }
     end
-    -- ศัตรูออกหมัด = การ์ดเปิด → เตะก้านคอสวน (หมัดที่สองของ 1-2 สวนแทบทุกครั้ง เพราะเขาทุ่มตัวมาแล้ว)
-    local punch = kind == "straight" or kind == "hook" or kind == "overhand" or kind == "uppercut"
-    if punch then
-        local lp = AF.lastPunch
-        local second = lp ~= nil and lp.attacker == attacker and now - lp.t < 0.75
-        AF.lastPunch = { attacker = attacker, t = now }
-        if cb.snapOn and cb.strikeOn and math.random() < (second and cb.snapCombo or cb.snapFirst)
-            and X.snapKick and X.snapKick(attacker, (second and "สวนหมัดที่ 2 " or "สวน ") .. key, second) then
-            return
-        end
-    end
-    if not cb.blockOn then return end
-    local st = fightState(me)
-    if st and COMBAT.deadStates[st] then return end
 
+    -- ท่านี้ถึงตัวเราไหม (เดิมคิดเฉพาะตอนเปิดป้องกัน v10 ใช้ตัดสินเรื่องสวนด้วย)
     local threat, why = true, "ไม่ทราบระยะผู้โจมตี"
     if M and C then
         local o, reach = moveGeometry(C, attacker, moveName)
@@ -2087,12 +2173,34 @@ local function onIncomingMove(attacker, moveName, aimPos, part)
             why = ("%s ขาด %.1f (ก้าว %.1f)"):format(key, gap, cap)
         end
     end
+    AF.threat.reach = threat
+
+    local punch = kind == "straight" or kind == "hook" or kind == "overhand" or kind == "uppercut"
+    if punch then
+        local lp = AF.lastPunch
+        local second = lp ~= nil and lp.attacker == attacker and now - lp.t < 0.75
+        AF.lastPunch = { attacker = attacker, t = now }
+        if second then AF.comboHint = now + 1.2 end
+        -- ศัตรูออกหมัด = การ์ดเปิด → เตะก้านคอสวน
+        -- v9 สวนแล้ว return ข้ามการป้องกัน = ยืนรับหมัดเต็ม ๆ · v10 สวนทันทีเฉพาะเมื่อท่าเราถึงก่อนจริง (snapKick ตรวจ) ไม่งั้นลงไปหลบ/กันก่อน
+        if cb.snapOn and cb.strikeOn and not AF.danger and math.random() < (second and cb.snapCombo or cb.snapFirst)
+            and X.snapKick and X.snapKick(attacker, (second and "สวนหมัดที่ 2 " or "สวน ") .. key, second, windup, threat) then
+            return
+        end
+    end
+    if not X.defOn() then return end
+    local st = fightState(me)
+    if st and COMBAT.deadStates[st] then return end
+
     if not threat then cb.status = "ไม่กัน (ตีไม่ถึง → รอสวน): " .. why return end
     if cb.busy then cb.status = "โดน " .. key .. " ระหว่างออกท่า" return end -- ตัวเกมปล่อยการ์ดตอนเราออกท่า
     -- จับขาเตะ (Grapple.CatchWindow 0.75 / CatchReach): เตะเตะกลาง/ต่ำ/ถีบ ที่ไม่ใช่ Signature → กันแล้วกด Grab ตอนขาถึง
     if cb.catchOn and M and not M.Signature and (kind == "kick_body" or kind == "kick_low" or kind == "teep")
         and os.clock() - AF.lastCatch > 1.5 and X.tryCatch(C, windup, active, key) then return end
-    X.defend(me, kind, windup, active, key)
+    local e = { t = now, kind = kind, name = key }
+    AF.defLog[#AF.defLog + 1] = e
+    if #AF.defLog > 12 then table.remove(AF.defLog, 1) end
+    X.defend(me, kind, windup, active, key, e)
 end
 
 local function onHitFx(...)
@@ -2564,6 +2672,8 @@ function X.choose(rows, prefer, fast, sf)
         if r.M.FreeRepeats then cost = cost * 0.6 end -- Jab: FreeRepeats = 2
         local w = (r.M.Damage or r.M.KO or 0.5) / cost
         if r.M.Signature then w = w * 1.5 end
+        -- v10: หัวเป้าเริ่มบาดเจ็บ → เอาท่าที่น็อกแรงก่อน
+        if AF.tgtHead and AF.tgtHead < 0.7 and type(r.M.KO) == "number" then w = w * (1 + r.M.KO) end
         if sf and sf < 0.5 then w = w / cost end -- สตามินาน้อย: เน้นท่าประหยัด
         ws[i] = w
         total += w
@@ -2585,6 +2695,16 @@ local function planAttack(C, me, tgt, part)
     local dMin
     X.signature(C, me)
     local myHrp, tHrp = me:FindFirstChild("HumanoidRootPart"), tgt:FindFirstChild("HumanoidRootPart")
+    -- v10: ความเร็วแนวราบของเป้า ใช้ทำนายตำแหน่ง ณ ตอนท่าถึงตัว (ตัดที่ 28 stud/s กันค่ากระชากตอนเป้าล้ม/ragdoll)
+    local tVel, ping = Vector3.zero, X.ping()
+    if cb.predictOn and tHrp then
+        local v = tHrp.AssemblyLinearVelocity
+        if validVec(v) then
+            v = Vector3.new(v.X, 0, v.Z)
+            if v.Magnitude > 28 then v = v.Unit * 28 end
+            tVel = v
+        end
+    end
     for _, name in ipairs(X.catalog(C)) do
         local M0 = C.Moves[name]
         local kind = X.kind(M0, name)
@@ -2602,9 +2722,15 @@ local function planAttack(C, me, tgt, part)
             elseif o then
                 local cap = stepCapOf(C, me, M)
                 local aim = part
-                if kind == "kick" and leg and (leg.Position - o).Magnitude < (part.Position - o).Magnitude then aim = leg end
+                -- v9 วัดระยะเตะไปที่ขาถ้าขาใกล้กว่า → เตะถูกมองว่า "ถึง" ทั้งที่หัวยังไม่ถึง · v10 เน้นหัว: วัดที่หัวเสมอ
+                if kind == "kick" and leg and cb.headFocus < 0.5 and (leg.Position - o).Magnitude < (part.Position - o).Magnitude then aim = leg end
                 local d = (aim.Position - o).Magnitude
                 local gap = d - reach
+                -- ท่าถึงตัวหลัง Windup + ครึ่ง ping: เป้าถอยหนี → ขาดมากกว่าที่เห็นตอนนี้ (ไม่ยิงลม) · เป้าเข้าหา ไม่ลดระยะ (เผื่อไว้)
+                if tVel.Magnitude > 0.5 then
+                    local lead = math.min(0.45, (M.Windup or 0.2) + ping * 0.5)
+                    gap = math.max(gap, ((aim.Position + tVel * lead) - o).Magnitude - reach)
+                end
                 local how, spec = useModeFor(C, name)
                 local stamOk = cb.stamLock or not (cb.saveStamina and type(stam) == "number" and type(M.Stamina) == "number" and stam < M.Stamina)
                 local row = { name = name, M = M, est = est, reach = reach, cap = cap, d = d, gap = gap, how = how, spec = spec, stamOk = stamOk,
@@ -2722,37 +2848,32 @@ end
 function X.execute(C, pick, tgt, part, root)
     local aim, height = part, nil
     local g = cb.readGuard and X.scanTarget(tgt) or nil
+    -- v10: เน้นหัว — pHead = โอกาสเล็งหัว ที่เหลือแบ่งลำตัว/ขา
+    -- (v9 เมื่อเป้ากันสูงจะเปลี่ยนไปตีลำตัว/ขา 70%+ และเมื่อ "ส่วนที่บาดเจ็บสุด" เป็นลำตัวก็เพิ่มลำตัว → ฝั่งเราตีตัวเป็นหลัก)
+    local pHead = cb.headFocus
+    if g then
+        if g.broken or g.rocked then pHead = 1                                          -- การ์ดแตก/มึน → หัวเต็ม
+        elseif g.blocking and g.low then pHead = 1                                      -- กันต่ำ → หัวเปิด
+        elseif g.blocking and AF.missStreak >= 3 then pHead = math.max(0.5, pHead - 0.35) end -- กันสูงแน่น + ตีหัวไม่เข้า 3 ครั้ง → ผสมลำตัว/ขา
+        if g.head < 0.75 then pHead = math.max(pHead, 0.95) end                         -- หัวเป้าเริ่มเจ็บ → ไล่หัวให้น็อก
+    end
+    local ts = X.stamFrac(tgt)
+    if ts and ts < 0.3 then pHead = math.max(pHead, 0.95) end                            -- เป้าเหนื่อย → หัว
     if pick.kind == "kick" and not pick.sig then
         -- เตะ Round: ไม่กดตัวปรับ = หัว · BodyShot ค้าง = ลำตัว · KickLegs ค้าง = ขา
-        local ts = X.stamFrac(tgt)
-        local wH, wB = cb.highKick, cb.bodyKick
-        if pick.forceH then wH, wB = pick.forceH == "high" and 1 or 0, pick.forceH == "body" and 1 or 0 end
-        local wL = math.max(0, 1 - wH - wB)
-        if AF.missStreak >= 2 then wH = wH * 0.5 end -- ตีไม่เข้า → ลงล่างมากขึ้น
-        if ts and ts < 0.3 then wH = wH + 0.25 end -- เป้าเหนื่อย → หาหัว
-        if g then
-            if g.broken or g.rocked then wH = wH + 1
-            elseif g.blocking and g.low then wH, wL = wH + 0.6, wL * 0.2 -- กันต่ำ → เตะหัว
-            elseif g.blocking then wH, wB, wL = wH * 0.15, wB + 0.3, wL + 0.4 end -- กันสูง → ลำตัว/ขา
-            -- ส่วนที่บาดเจ็บสุดได้น้ำหนักเพิ่ม
-            local lowest = math.min(g.head, g.body, g.legs)
-            if lowest < 0.85 then
-                if lowest == g.head then wH += 0.4 elseif lowest == g.body then wB += 0.4 else wL += 0.4 end
-            end
+        if pick.forceH then
+            height = pick.forceH
+        elseif math.random() < pHead then
+            height = "high"
+        else
+            height = math.random() < cb.bodyKick and "body" or "low"
         end
-        if pick.forceH then wL = pick.forceH == "low" and 1 or 0 end
-        local x = math.random() * (wH + wB + wL)
-        height = pick.forceH or (x < wH and "high" or x < wH + wB and "body" or "low")
     elseif (pick.kind == "straight" or pick.kind == "hook" or pick.kind == "uppercut") and not AF.clinching then
-        local pB = cb.bodyPunch
-        if AF.missStreak >= 2 then pB = math.min(1, pB + 0.3) end
-        if g then
-            if g.broken or g.rocked or (g.blocking and g.low) then pB = 0
-            elseif g.blocking then pB = math.max(pB, 0.7) end
-            if g.body < g.head - 0.15 then pB = math.min(1, pB + 0.25) end
+        if pick.forceH then
+            height = pick.forceH ~= "high" and pick.forceH or nil
+        elseif math.random() >= pHead then
+            height = "body"
         end
-        if math.random() < pB then height = "body" end
-        if pick.forceH then height = pick.forceH ~= "high" and pick.forceH or nil end
     end
     if height == "low" then
         aim = X.legPart(tgt, root) or tgt:FindFirstChild("LowerTorso") or part
@@ -2790,7 +2911,8 @@ function X.bestKick(rows, fast)
 end
 
 -- เตะก้านคอสวนทันทีที่ศัตรูออกหมัด (เรียกจาก onIncomingMove ไม่รอรอบ fightStep)
-function X.snapKick(attacker, why, fast)
+-- theirWindup / threat: ท่าที่ศัตรูกำลังออก (เวลาก่อนถึงตัว / ถึงตัวเราไหม) ใช้ตัดสินว่าสวนทันทีคุ้มไหม (safeTrade)
+function X.snapKick(attacker, why, fast, theirWindup, threat)
     if cb.busy or not alive or os.clock() < AF.readyAt - 0.05 then return false end
     local C = loadGameData()
     local root, me = myRoot()
@@ -2798,8 +2920,11 @@ function X.snapKick(attacker, why, fast)
     local part = attacker:FindFirstChild("Head") or attacker:FindFirstChild("HumanoidRootPart")
     if not (part and part:IsA("BasePart")) then return false end
     local _, _, rows = planAttack(C, me, attacker, part)
-    local k = X.bestKick(rows, fast)
+    -- ท่าของเขาถึงตัวเราจริง → ต้องใช้เตะที่เร็วสุด และต้องถึงก่อนเขาด้วยระยะปลอดภัย ไม่งั้นไม่สวน (ไปหลบ/กัน แล้วสวนตอนเขาดึงกลับ)
+    local trade = cb.safeTrade and threat ~= false
+    local k = X.bestKick(rows, fast or trade)
     if not k then return false end
+    if trade and type(theirWindup) == "number" and (k.M.Windup or 0.3) + X.ping() + 0.05 >= theirWindup then return false end
     k.forceH = "high"
     cb.busy = true
     AF.combo, AF.counter = nil, nil
@@ -2863,7 +2988,7 @@ function X.startCombo(rows, me)
     if #AF.combo == 0 then AF.combo = nil end
     AF.comboUntil = os.clock() + 2.5
     local r = X.rowByName(rows, pickC[1].n)
-    r.forceH = pickC[1].h
+    r.forceH = X.headify(pickC[1].h)
     return r
 end
 
@@ -2971,8 +3096,11 @@ local function fightStep()
         AF.report = cb.status
         return
     end
-    local part = tgt:FindFirstChild(cb.partName) or tgt:FindFirstChild("HumanoidRootPart")
-    if not (part and part:IsA("BasePart") and validVec(part.Position)) then cb.status = "ไม่พบ " .. cb.partName .. " บนเป้า" X.setMove(nil) return end
+    -- v10: เน้นหัว (>= 0.5) → วัดระยะ/เล็งที่หัวเสมอ ไม่ตามช่อง "ชิ้นส่วนเป้าหมาย"
+    local partName = cb.headFocus >= 0.5 and "Head" or cb.partName
+    local part = tgt:FindFirstChild(partName) or tgt:FindFirstChild("HumanoidRootPart")
+    if not (part and part:IsA("BasePart") and validVec(part.Position)) then cb.status = "ไม่พบ " .. partName .. " บนเป้า" X.setMove(nil) return end
+    AF.tgtHead = X.headFrac(tgt)
 
     if cb.autoFightMode and not AF.fmSent then
         AF.fmSent = true
@@ -2995,8 +3123,10 @@ local function fightStep()
     local pick, band, rows = planAttack(C, me, tgt, part)
     AF.rows = rows
     local gs = X.scanTarget(tgt)
-    local head = ("เป้า %s | ห่างราก %.1f | ย่าน: %s | สตามินา %s | เป้า: %s หัว%.0f ตัว%.0f ขา%.0f%s"):format(tgt.Name, rootDist, band,
-        sf and ("%.0f%%"):format(sf * 100) or "?", gs.guardTxt, gs.head * 100, gs.body * 100, gs.legs * 100, gs.rocked and " มึน" or "")
+    local myHf = X.headFrac(me)
+    local head = ("เป้า %s | ห่างราก %.1f | ย่าน: %s | สตามินา %s | เป้า: %s หัว%.0f ตัว%.0f ขา%.0f%s | หัวเรา %s%s"):format(tgt.Name, rootDist, band,
+        sf and ("%.0f%%"):format(sf * 100) or "?", gs.guardTxt, gs.head * 100, gs.body * 100, gs.legs * 100, gs.rocked and " มึน" or "",
+        myHf and ("%.0f%%"):format(myHf * 100) or "?", AF.danger and " ⚠ระวัง" or "")
     AF.report = head .. "\n" .. rowsText(rows)
 
     -- จังหวะเค้าเตอร์ / ท่าของเป้าที่กำลังมา
@@ -3019,7 +3149,7 @@ local function fightStep()
         end
     end
 
-    local cp
+    local cp, poking = nil, false
     if counterNow then
         local punchy = ctr.kind == "straight" or ctr.kind == "hook" or ctr.kind == "overhand" or ctr.kind == "uppercut"
         if punchy and math.random() < cb.counterKick then cp = X.bestKick(rows, false) end -- หลบหมัดแล้วสวนก้านคอ
@@ -3047,12 +3177,36 @@ local function fightStep()
         -- เป้ากำลังออกท่า: ถ้าท่าเราเร็วกว่าให้ชิงตีก่อน ไม่งั้นรอให้ท่าเขาผ่าน (ระบบป้องกันจัดการ) แล้วสวน
         local left = th.hitAt - now - X.ping()
         local fast = X.choose(rows, nil, true, sf)
-        if cb.beatOn and fast and (fast.M.Windup or 0.2) + 0.03 < left then
+        -- v10: ชิงตีเฉพาะเมื่อถึงก่อนจริง (เผื่อ 0.05) และไม่อยู่ในโหมดระวัง · ท่าเขาไม่ถึงตัวเรา = ไม่ต้องรีบ รอสวนตอนเขาดึงกลับดีกว่า
+        local beat = cb.beatOn and fast and not AF.danger and th.reach ~= false and (fast.M.Windup or 0.2) + 0.05 < left
+        if beat then
             pick, band = fast, "ชิงตีก่อน " .. th.name
         else
             X.setMove(nil)
             cb.status = ("อ่านท่า %s [%s] → รอสวน (%.2fs)"):format(th.name, th.kind, math.max(0, th.endAt - now))
             return
+        end
+    end
+
+    -- v10: เป้ากันสูงแน่น → ไม่ยิงท่าหนักใส่การ์ด (เสียสตามินา + เสียจังหวะให้เขาสวน) รอการ์ดเปิด/เขาดึงท่ากลับ
+    -- แหย่หมัดเร็วเป็นระยะ · ถ้ายืนกันนานเกินไปตัวจับล็อก (Shot) ด้านบนจะทำงานเอง
+    if cb.holdGuard and pick and not cp and not incoming
+        and gs.blocking and not gs.low and not gs.broken and not gs.rocked then
+        local tsf = X.stamFrac(tgt)
+        if not (tsf and tsf < 0.3) then
+            if now - AF.lastPoke >= cb.pokeEvery then
+                local jab = X.choose(rows, { straight = true }, true, sf)
+                if jab and jab.ok then
+                    AF.lastPoke = now
+                    pick, band, poking = jab, "แหย่หมัด (เป้ากันสูงอยู่)", true
+                    AF.combo = nil
+                end
+            else
+                X.setMove(nil)
+                if cb.face then faceTo(part.Position) end
+                cb.status = "เป้ากันสูงอยู่ → รอการ์ดเปิด/เขาดึงท่ากลับ | " .. head
+                return
+            end
         end
     end
 
@@ -3072,12 +3226,12 @@ local function fightStep()
             else
                 table.remove(AF.combo, 1)
                 if #AF.combo == 0 then AF.combo = nil end
-                row.forceH = stp.h
+                row.forceH = X.headify(stp.h)
                 pick, band, chain = row, "คอมโบ", true
             end
         end
-    elseif not cp and pick and not AF.resting and not incoming and (sf == nil or sf > 0.45)
-        and os.clock() >= AF.nextAt and math.random() < cb.comboRate then
+    elseif not cp and pick and not AF.resting and not incoming and not AF.danger and (sf == nil or sf > 0.45)
+        and not poking and os.clock() >= AF.nextAt and math.random() < cb.comboRate then
         local c = X.startCombo(rows, me)
         if c then pick, band = c, "เริ่มคอมโบ" end
     end
@@ -3133,6 +3287,13 @@ task.spawn(function()
     while alive and not window._destroyed do
         local now = os.clock()
         if cb.blocking and now >= cb.blockUntil then fireBlock(false) end
+        if cb.strikeOn or cb.blockOn then
+            local _, me0 = myRoot()
+            if me0 then
+                pcall(X.watch, me0)
+                AF.danger = X.danger(me0)
+            end
+        end
         if cb.strikeOn then
             local ok, err = pcall(fightStep)
             if not ok then cb.busy = false cb.status = "error: " .. tostring(err) end
@@ -3372,6 +3533,10 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-strike", Name = "เปิดออโต้ต่อสู้", Desc = "เดินหาเป้า เลือก ต่อย/เตะสูง/เตะต่ำ/เข่า ตามระยะ สวน/จับล็อกตามจังหวะ", Description = "เดินหาเป้า เลือก ต่อย/เตะสูง/เตะต่ำ/เข่า ตามระยะจริง ชิงตี/เค้าเตอร์/จับล็อกตามจังหวะ", Default = false, Callback = setStrike })
     a:Toggle({ Id = "af-block", Name = "ป้องกันอัตโนมัติ (อ่านท่าศัตรู)", Desc = "สแกนท่าที่เล็งมา แล้วหลบ/กันตามประเภทท่า", Description = "สแกนท่าที่เล็งมา (หมัดตรง/ฮุก/อัปเปอร์/เตะสูง/เตะต่ำ/เข่า/จับ) แล้วเลือกหลบทิศที่เหมาะหรือกัน ตามเวลาที่เหลือและสตามินา", Default = false, Callback = setBlock })
     a:Dropdown({ Id = "af-def", Name = "วิธีป้องกัน", Options = { DEF_SMART, DEF_SLIP, DEF_BLOCK }, Default = cb.defMode, Callback = function(c) cb.defMode = c end })
+    a:Toggle({ Id = "af-smartdef", Name = "เปิดออโต้ต่อสู้แล้วป้องกันเองด้วย", Description = "ไม่ต้องเปิด \"ป้องกันอัตโนมัติ\" แยก (v9 ถ้าเปิดแค่ออโต้ต่อสู้จะยืนรอสวนโดยไม่ป้องกัน)", Default = true, Callback = function(v) cb.smartDef = v == true end })
+    a:Toggle({ Id = "af-safetrade", Name = "ไม่แลกหมัด (สวนเมื่อถึงก่อนจริงเท่านั้น)", Description = "ศัตรูออกหมัด: สวนทันทีเฉพาะเมื่อเตะเราถึงก่อน ไม่งั้นหลบ/กันก่อนแล้วสวนตอนเขาดึงกลับ", Default = true, Callback = function(v) cb.safeTrade = v == true end })
+    a:Toggle({ Id = "af-hold", Name = "เป้ากันสูงแน่น → รอการ์ดเปิด (แหย่หมัดเป็นระยะ)", Default = true, Callback = function(v) cb.holdGuard = v == true end })
+    a:Toggle({ Id = "af-predict", Name = "ทำนายตำแหน่งเป้าก่อนออกท่า", Default = true, Callback = function(v) cb.predictOn = v == true end })
     a:Toggle({ Id = "af-snap", Name = "ศัตรูออกหมัด → แตะก้านคอสวน", Default = true, Callback = function(v) cb.snapOn = v == true end })
     a:Toggle({ Id = "af-counter", Name = "เค้าเตอร์ช่วงศัตรูดึงท่ากลับ", Default = true, Callback = function(v) cb.counterOn = v == true end })
     a:Toggle({ Id = "af-beat", Name = "ชิงตีก่อนถ้าท่าเราเร็วกว่า", Default = true, Callback = function(v) cb.beatOn = v == true end })
@@ -3386,7 +3551,7 @@ local function buildFightControls(S)
     a:Dropdown({ Id = "af-mode", Name = "วิธีออกท่า", Desc = "กดปุ่มจริง = เกมเล่นแอนิเมชัน/ยิง Move+Strike เอง", Description = "กดปุ่มจริง = ฉีดปุ่มผ่าน TouchInput ของเกม (สำรอง keypress/mouse1click) เกมเล่นท่าและยิง Move เอง · ส่ง Remote = ยิงเอง", Options = { MODE_AUTO, MODE_INPUT, MODE_REMOTE }, Default = MODE_AUTO, Callback = function(c) cb.mode = MODE_MAP[c] or "auto" end })
     a:Dropdown({ Id = "af-walk", Name = "วิธีเดินเข้าหา", Options = { MOVE_AUTO, "stick", "stick2", "key", "push", "humanoid", "moveto", "control" }, Default = MOVE_AUTO,
         Callback = function(c) cb.moveMethod = (c == MOVE_AUTO) and "auto" or c MV.cur = cb.moveMethod ~= "auto" and cb.moveMethod or MV.cur X.key(nil) end })
-    a:Dropdown({ Id = "af-part", Name = "ชิ้นส่วนเป้าหมาย (หมัด)", Options = COMBAT.parts, Default = cb.partName, Callback = function(c) cb.partName = c end })
+    a:Dropdown({ Id = "af-part", Name = "ชิ้นส่วนเป้าหมาย (ใช้เมื่อ \"เน้นหัว\" < 0.5)", Options = COMBAT.parts, Default = cb.partName, Callback = function(c) cb.partName = c end })
     a:Toggle({ Id = "af-approach", Name = "เดินเข้าหาเมื่อไกล", Default = true, Callback = function(v) cb.approach = v == true end })
     a:Toggle({ Id = "af-face", Name = "หันกล้องเข้าเป้า", Default = true, Callback = function(v) cb.face = v == true end })
     a:Toggle({ Id = "af-stam", Name = "ประหยัดสตามินา (ไม่ออกท่าที่สตามินาไม่พอ)", Default = true, Callback = function(v) cb.saveStamina = v == true end })
@@ -3405,10 +3570,11 @@ local function buildFightControls(S)
     b:Slider({ Id = "af-counterkick", Name = "หลบหมัดแล้วสวนด้วยก้านคอ (โอกาส)", Min = 0, Max = 1, Step = 0.05, Default = 0.6, Callback = function(v) cb.counterKick = tonumber(v) or 0.6 end })
     b:Slider({ Id = "af-combo", Name = "โอกาสเปิดคอมโบตอนบุก", Min = 0, Max = 1, Step = 0.05, Default = 0.45, Callback = function(v) cb.comboRate = tonumber(v) or 0.45 end })
     b:Slider({ Id = "af-kick", Name = "โอกาสเลือกเตะ (เมื่อหมัดก็ถึง)", Min = 0, Max = 1, Step = 0.05, Default = 0.4, Callback = function(v) cb.kickShare = tonumber(v) or 0.4 end })
-    b:Slider({ Id = "af-highkick", Name = "สัดส่วนเตะสูง (หัว)", Min = 0, Max = 1, Step = 0.05, Default = 0.4, Callback = function(v) cb.highKick = tonumber(v) or 0.4 end })
-    b:Slider({ Id = "af-bodykick", Name = "สัดส่วนเตะลำตัว (ที่เหลือ = เตะขา)", Min = 0, Max = 1, Step = 0.05, Default = 0.25, Callback = function(v) cb.bodyKick = tonumber(v) or 0.25 end })
-    b:Slider({ Id = "af-bodypunch", Name = "โอกาสต่อยลำตัว (BodyShot)", Min = 0, Max = 1, Step = 0.05, Default = 0.2, Callback = function(v) cb.bodyPunch = tonumber(v) or 0.2 end })
-    b:Slider({ Id = "af-lunge", Name = "ออกท่าเมื่อขาดระยะ ≤ สัดส่วนก้าวเข้า", Desc = "0 = ต้องถึงระยะแขน/ขาเป๊ะ 1 = ใช้ก้าวเข้าเต็ม", Description = "0 = ต้องถึงระยะแขน/ขาเป๊ะ · 1 = ใช้ก้าวเข้า (StepIn) เต็มที่", Min = 0, Max = 1, Step = 0.05, Default = 0.7, Callback = function(v) cb.lungeShare = tonumber(v) or 0.7 end })
+    b:Slider({ Id = "af-headfocus", Name = "เน้นหัวศัตรู (โอกาสเล็งหัว)", Description = "ที่เหลือแบ่งลำตัว/ขา · เป้ากันต่ำ/มึน/เหนื่อย/หัวเจ็บ = ไล่หัวเต็ม", Min = 0, Max = 1, Step = 0.05, Default = 0.9, Callback = function(v) cb.headFocus = tonumber(v) or 0.9 cb.highKick = cb.headFocus end })
+    b:Slider({ Id = "af-bodykick", Name = "ส่วนที่ไม่เล็งหัว: สัดส่วนเตะลำตัว (ที่เหลือ = เตะขา)", Min = 0, Max = 1, Step = 0.05, Default = 0.5, Callback = function(v) cb.bodyKick = tonumber(v) or 0.5 end })
+    b:Slider({ Id = "af-poke", Name = "แหย่หมัดใส่เป้ากันสูงทุก (วินาที)", Min = 0.4, Max = 4, Step = 0.1, Default = 1.2, Callback = function(v) cb.pokeEvery = tonumber(v) or 1.2 end })
+    b:Slider({ Id = "af-danger", Name = "โหมดระวังเมื่อหัวเราต่ำกว่า (สัดส่วน)", Description = "กันก่อนเสมอ ไม่แลกหมัด ไม่เปิดคอมโบ", Min = 0.1, Max = 0.9, Step = 0.05, Default = 0.5, Callback = function(v) cb.dangerHead = tonumber(v) or 0.5 end })
+    b:Slider({ Id = "af-lunge", Name = "ออกท่าเมื่อขาดระยะ ≤ สัดส่วนก้าวเข้า", Desc = "0 = ต้องถึงระยะแขน/ขาเป๊ะ 1 = ใช้ก้าวเข้าเต็ม", Description = "0 = ต้องถึงระยะแขน/ขาเป๊ะ · 1 = ใช้ก้าวเข้า (StepIn) เต็มที่", Min = 0, Max = 1, Step = 0.05, Default = 0.55, Callback = function(v) cb.lungeShare = tonumber(v) or 0.55 end })
     b:Slider({ Id = "af-close", Name = "ประชิด = ระยะ ≤ สัดส่วนของระยะแขน", Description = "ประชิดจะใช้ อัปเปอร์คัต/ฮุก/เข่า", Min = 0.2, Max = 1, Step = 0.05, Default = 0.55, Callback = function(v) cb.closeFrac = tonumber(v) or 0.55 end })
     b:Slider({ Id = "af-chase", Name = "รัศมีหาเป้า (stud)", Min = 6, Max = 120, Step = 1, Default = 40, Callback = function(v) cb.chase = tonumber(v) or 40 end })
     b:Slider({ Id = "af-blockgap", Name = "เผื่อระยะตอนตัดสินใจป้องกัน (stud)", Min = 0, Max = 8, Step = 0.5, Default = 3, Callback = function(v) cb.blockGap = tonumber(v) or 3 end })
@@ -3786,6 +3952,7 @@ end
 
 -- ส่งฟังก์ชันให้ AI ในบล็อกออโต้ต่อสู้ใช้ (หลบ / จับล็อก / ผลักหนี / ลงพื้น)
 cb.api.slip = sendSlip
+cb.api.slipReady = function() return os.clock() - FA.lastSlip >= FA.gap.slip end
 cb.api.grab = grabCycle
 cb.api.shove = sendShove
 cb.api.heldBy = function(me) return grappleFn("heldBy", me) end
