@@ -232,7 +232,7 @@ local CAP = {
 ----------------------------------------------------------------
 -- Remote Spy + Macro recorder (ใช้ hook เดียวกัน)
 ----------------------------------------------------------------
-local spy = { on = false, buf = {}, include = {}, mute = {}, out = true, inn = true, total = 0, counts = {}, watched = setmetatable({}, { __mode = "k" }) }
+local spy = { quiet = true, on = false, buf = {}, include = {}, mute = {}, out = true, inn = true, total = 0, counts = {}, watched = setmetatable({}, { __mode = "k" }) }
 local macro = { recording = false, steps = {}, t0 = 0, filter = {}, playing = false, loops = 0, delay = 1, last = "-", speed = 1 }
 local IGNORE = { "defaultchatsystemchatevents", "robloxreplicatedstorage" }
 
@@ -248,6 +248,11 @@ local function spyLog(dir, remote, args, rets)
     if dir == "<-" and not spy.inn then return end
     if #spy.include > 0 and not matchAny(spy.include, remote.Name) then return end
     if #spy.mute > 0 and matchAny(spy.mute, remote.Name) then return end
+    if spy.quiet then
+        local n = remote.Name
+        if n == "PeerTick" or n == "Peer" or n == "Tick" then return end
+        if n == "State" and (args[1] == "rise" or args[1] == "cue") then return end
+    end
     local parts = {}
     for i = 1, args.n do parts[i] = sline(args[i], 3, {}) end
     local line = ("[%7.2f] %s %s(%s)"):format(os.clock() - T0, dir, path, table.concat(parts, ", "))
@@ -785,23 +790,170 @@ end
 --   State (server→client): cast → landed → [nibble] → strike → (Input "hookset") → hooked → [tug…tugend]
 --                          → landready → (Input "land") → caught | idle(lost) | miss
 --   Input: "hookset" "jerk" "land" "cancel" "cut" "reel"(0..1) "pull"(isTouch) "sell"{all=true}
+--   v2: ปล่อยเหยื่อนิ่งรอกัด (v1 หมุนรอกตลอด เหยื่อเลยถูกเก็บขึ้นก่อนปลากัด)
+--       เดินไปริมน้ำของโซนที่เลือกเอง (ReplicatedStorage.WaterZones) ติดแล้ววาร์ป
+--       โซนล็อกตามรีเบิร์ด: FishingConfig.zoneNeeds(zone) เทียบ Attribute Rebirths
 ----------------------------------------------------------------
+local PathfindingService = game:GetService("PathfindingService")
 local fish = {
-    on = false, phase = "idle", lure = "frog", power = 0.9, castDelay = 1.5, reelAmt = 1, fightReel = 0.75,
-    tug = true, camDir = false, autoSell = false, sellEvery = 8, caught = 0, lost = 0, bites = 0,
-    last = "-", phaseAt = os.clock(), tugging = false, strainUntil = 0, sentReel = nil,
+    on = false, phase = "idle", lure = "frog", power = 0.6, castDelay = 1.5, fightReel = 0.75,
+    tug = true, jerk = false, biteWait = 45, autoSell = true, bucketCap = 5,
+    caught = 0, lost = 0, bites = 0, last = "-", phaseAt = os.clock(), tugging = false, strainUntil = 0, sentReel = nil,
+    zone = "canal", goWater = true, nearDist = 18, moving = false, moveMsg = "-", waterAt = nil, standAt = nil,
 }
 local FR = RS:FindFirstChild("FishingRemotes")
+local fishCfg
+pcall(function() fishCfg = require(RS.Shared.FishingConfig) end)
 
 local lureNames = { "frog", "popper", "walker", "buzz", "livebarb", "livecat", "bran" }
-pcall(function()
-    local cfg = require(RS.Shared.FishingConfig)
-    if type(cfg.Lures) == "table" then
-        lureNames = sortedKeys(cfg.Lures)
-        fish.lureCfg = cfg.Lures
-    end
-end)
+if fishCfg and type(fishCfg.Lures) == "table" then
+    lureNames = sortedKeys(fishCfg.Lures)
+    fish.lureCfg = fishCfg.Lures
+end
 
+-- ----- โซนน้ำ -----
+local function zoneNeeds(id)
+    if not (fishCfg and type(fishCfg.Zones) == "table") then return 0 end
+    for _, z in ipairs(fishCfg.Zones) do
+        if z.Id == id then
+            if type(fishCfg.zoneNeeds) == "function" then
+                local ok, n = pcall(fishCfg.zoneNeeds, z)
+                if ok and type(n) == "number" then return n end
+            end
+            return tonumber(z.Rebirths) or 0
+        end
+    end
+    return 0
+end
+
+local function zoneOpen(id)
+    local need = zoneNeeds(id)
+    return (tonumber(player:GetAttribute("Rebirths")) or 0) >= need, need
+end
+
+local function zoneBoxes(id)
+    local out = {}
+    local f = RS:FindFirstChild("WaterZones")
+    if not f then return out end
+    for _, c in ipairs(f:GetChildren()) do
+        local a = c:GetAttributes()
+        if a.Zone == id and type(a.X0) == "number" and type(a.Level) == "number" then
+            out[#out + 1] = { x0 = a.X0, x1 = a.X1, z0 = a.Z0, z1 = a.Z1, level = a.Level }
+        end
+    end
+    return out
+end
+
+local zoneIds = { "canal", "reservoir", "upstream", "mangrove", "river", "cave" }
+local function zoneLabel(id)
+    local open, need = zoneOpen(id)
+    return ("%s (รีเบิร์ด %d)%s"):format(id, need, open and "" or " ล็อก")
+end
+
+-- จุดน้ำที่ใกล้ตัวที่สุดของโซน (บนผิวน้ำ)
+local function nearestWater(id, from)
+    local best, bd, bb
+    for _, b in ipairs(zoneBoxes(id)) do
+        local x = math.clamp(from.X, b.x0 + 3, math.max(b.x0 + 3, b.x1 - 3))
+        local z = math.clamp(from.Z, b.z0 + 3, math.max(b.z0 + 3, b.z1 - 3))
+        local p = Vector3.new(x, b.level, z)
+        local d = (Vector3.new(from.X, 0, from.Z) - Vector3.new(x, 0, z)).Magnitude
+        if not bd or d < bd then best, bd, bb = p, d, b end
+    end
+    return best, bd, bb
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = false
+
+-- หาพื้นดินริมน้ำ: เดินจากจุดน้ำกลับไปทางตัวเราทีละ 2 stud จนเจอพื้นที่สูงกว่าระดับน้ำ
+local function shoreFrom(water, level, from)
+    local dir = Vector3.new(from.X - water.X, 0, from.Z - water.Z)
+    if dir.Magnitude < 1 then return nil end
+    dir = dir.Unit
+    rayParams.FilterDescendantsInstances = { player.Character }
+    for step = 1, 60 do
+        local p = water + dir * (step * 2)
+        local hit = workspace:Raycast(Vector3.new(p.X, level + 60, p.Z), Vector3.new(0, -120, 0), rayParams)
+        if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > level + 0.6 then
+            return hit.Position + dir * 2 + Vector3.new(0, 3, 0)
+        end
+    end
+    return nil
+end
+
+local function tpTo(pos)
+    local r = root()
+    if r then r.CFrame = CFrame.new(pos) end
+end
+
+-- เดินด้วย Pathfinding ถ้าหาทางไม่ได้หรือไม่ขยับ 5 วินาที → วาร์ป
+local function goTo(pos, label)
+    local r, h = root(), hum()
+    if not (r and h) then return false end
+    fish.moving = true
+    fish.moveMsg = "เดินไป " .. tostring(label)
+    local okP, path = pcall(function()
+        local p = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+        p:ComputeAsync(r.Position, pos)
+        return p
+    end)
+    local done = false
+    if okP and path and path.Status == Enum.PathStatus.Success then
+        local lastMove, lastPos = os.clock(), r.Position
+        for _, wp in ipairs(path:GetWaypoints()) do
+            if not (fish.on and alive) then break end
+            if wp.Action == Enum.PathWaypointAction.Jump then h.Jump = true end
+            h:MoveTo(wp.Position)
+            local t0 = os.clock()
+            while fish.on and alive do
+                local rr = root()
+                if not rr then break end
+                if (Vector3.new(rr.Position.X, 0, rr.Position.Z) - Vector3.new(wp.Position.X, 0, wp.Position.Z)).Magnitude < 3 then break end
+                if (rr.Position - lastPos).Magnitude > 1.5 then lastPos, lastMove = rr.Position, os.clock() end
+                if os.clock() - lastMove > 5 or os.clock() - t0 > 8 then break end
+                task.wait(0.1)
+            end
+            if os.clock() - lastMove > 5 then break end
+        end
+        local rr = root()
+        done = rr ~= nil and (rr.Position - pos).Magnitude < 6
+    end
+    if not done and fish.on and alive then
+        fish.moveMsg = "เดินไม่ถึง → วาร์ปไป " .. tostring(label)
+        tpTo(pos)
+        task.wait(0.4)
+    end
+    fish.moving = false
+    return true
+end
+
+-- ให้แน่ใจว่ายืนริมน้ำของโซน แล้วตั้งจุดน้ำเป้าหมายไว้ใช้เป็นทิศเหวี่ยง
+local function ensureAtWater()
+    local r = root()
+    if not r then return false end
+    local open = zoneOpen(fish.zone)
+    local zone = open and fish.zone or "canal"
+    if not open then fish.moveMsg = fish.zone .. " ยังล็อก → ใช้ canal แทน" end
+    local water, dist, box = nearestWater(zone, r.Position)
+    if not water then fish.moveMsg = "ไม่พบข้อมูลโซน " .. zone .. " (ReplicatedStorage.WaterZones)" return false end
+    fish.waterAt = water
+    if dist <= fish.nearDist then return true end
+    if not fish.goWater then fish.moveMsg = ("ห่างน้ำ %.0f stud (ปิดการเดินอยู่)"):format(dist) return true end
+    local stand = shoreFrom(water, box.level, r.Position) or (water + (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(water.X, 0, water.Z)).Unit * 6 + Vector3.new(0, 4, 0))
+    fish.standAt = stand
+    goTo(stand, zone)
+    local r2 = root()
+    if r2 then
+        fish.waterAt = nearestWater(zone, r2.Position) or water
+        local lookAt = Vector3.new(fish.waterAt.X, r2.Position.Y, fish.waterAt.Z)
+        if (lookAt - r2.Position).Magnitude > 0.5 then r2.CFrame = CFrame.lookAt(r2.Position, lookAt) end
+    end
+    return true
+end
+
+-- ----- Remote -----
 local function inputFire(...)
     if not FR then FR = RS:FindFirstChild("FishingRemotes") end
     local r = FR and FR:FindFirstChild("Input")
@@ -820,12 +972,11 @@ local function setPhase(p)
 end
 
 local function fishDir()
-    if fish.camDir and workspace.CurrentCamera then
-        local lv = workspace.CurrentCamera.CFrame.LookVector
-        local f = Vector3.new(lv.X, 0, lv.Z)
-        if f.Magnitude > 0.05 then return f.Unit end
-    end
     local r = root()
+    if r and fish.waterAt then
+        local d = Vector3.new(fish.waterAt.X - r.Position.X, 0, fish.waterAt.Z - r.Position.Z)
+        if d.Magnitude > 0.5 then return d.Unit end
+    end
     if r then
         local lv = r.CFrame.LookVector
         local f = Vector3.new(lv.X, 0, lv.Z)
@@ -840,8 +991,28 @@ local function castNow()
     if not c then return false end
     setReel(0)
     setPhase("pending")
-    local ok = pcall(function() c:FireServer(fish.power, fishDir(), fish.lure, nil, false) end)
-    return ok
+    return pcall(function() c:FireServer(fish.power, fishDir(), fish.lure, nil, false) end)
+end
+
+-- ขายเมื่อถังเต็ม: ไปเคาน์เตอร์ (เดิน/วาร์ป) → กด Prompt "ขายปลาในถัง" → ส่ง sell all → กลับจุดเดิม
+local function sellTrip()
+    local r = root()
+    if not r then return end
+    local home = r.Position
+    ap.cacheAt = 0
+    local counter
+    for _, p in ipairs(allPrompts()) do
+        if p.ActionText:find("ขายปลา", 1, true) then counter = p break end
+    end
+    if not counter then inputFire("sell", { all = true }) return end
+    local pos = posOf(counter.Parent)
+    if pos then goTo(pos + Vector3.new(0, 3, 0), "เคาน์เตอร์ขายปลา") end
+    task.wait(0.3)
+    fire(counter)
+    task.wait(0.6)
+    inputFire("sell", { all = true })
+    task.wait(0.6)
+    goTo(home, "จุดตกปลาเดิม")
 end
 
 local function onFishState(kind, data)
@@ -855,12 +1026,9 @@ local function onFishState(kind, data)
     elseif kind == "hooked" then
         setPhase("fight")
         fish.tugging = false
-    elseif kind == "tug" then
-        fish.tugging = true
-    elseif kind == "tugend" then
-        fish.tugging = false
-    elseif kind == "rodstrain" then
-        fish.strainUntil = os.clock() + 0.7
+    elseif kind == "tug" then fish.tugging = true
+    elseif kind == "tugend" then fish.tugging = false
+    elseif kind == "rodstrain" then fish.strainUntil = os.clock() + 0.7
     elseif kind == "landready" then
         setPhase("landing")
         task.delay(0.25, function() if fish.on and fish.phase == "landing" then inputFire("land") end end)
@@ -868,9 +1036,6 @@ local function onFishState(kind, data)
         fish.caught += 1
         setReel(0)
         setPhase("idle")
-        if fish.autoSell and fish.caught % math.max(1, fish.sellEvery) == 0 then
-            task.delay(0.8, function() inputFire("sell", { all = true }) end)
-        end
     elseif kind == "idle" then
         if data == "lost" then fish.lost += 1 end
         setReel(0)
@@ -887,18 +1052,29 @@ end)
 task.spawn(function()
     local lastJerk, lastPull, lastLand = 0, 0, 0
     while alive and not window._destroyed do
-        if fish.on then
+        if fish.on and not fish.moving then
             local now = os.clock()
             local ph = fish.phase
+            -- ซิงก์กับ Attribute FishPhase ของเกม ถ้าเกมบอกว่า idle แต่บอทค้างเฟสอื่นนานเกิน
+            local gp = player:GetAttribute("FishPhase")
+            if gp == "idle" and ph ~= "idle" and ph ~= "pending" and now - fish.phaseAt > 4 then setPhase("idle") ph = "idle" end
             if ph == "idle" then
-                if now - fish.phaseAt >= fish.castDelay then castNow() end
+                if now - fish.phaseAt >= fish.castDelay then
+                    local n = tonumber(player:GetAttribute("BucketN")) or 0
+                    if fish.autoSell and n >= fish.bucketCap then
+                        fish.moveMsg = "ถังเต็ม → ไปขาย"
+                        sellTrip()
+                        setPhase("idle")
+                    elseif ensureAtWater() then
+                        castNow()
+                    end
+                end
             elseif ph == "pending" or ph == "flight" then
                 if now - fish.phaseAt > 8 then setPhase("idle") end
             elseif ph == "lure" then
-                setReel(fish.reelAmt)
-                local lc = fish.lureCfg and fish.lureCfg[fish.lure]
-                if lc and lc.Bite == "jerk" and now - lastJerk > 0.9 then lastJerk = now inputFire("jerk") end
-                if now - fish.phaseAt > 45 then inputFire("cancel") setReel(0) setPhase("idle") end
+                setReel(0) -- ปล่อยเหยื่อนิ่ง รอปลากัด
+                if fish.jerk and now - lastJerk > 3 then lastJerk = now inputFire("jerk") end
+                if now - fish.phaseAt > fish.biteWait then inputFire("cancel") setPhase("idle") end
             elseif ph == "strike" then
                 if now - fish.phaseAt > 2.5 then inputFire("hookset") fish.phaseAt = now end
             elseif ph == "fight" then
@@ -1059,6 +1235,7 @@ local sP = T.spy:Section({ Name = "ควบคุม", Side = "Left", Icon = "a
 sP:Toggle({ Id = "p-on", Name = "เปิด Remote Spy", Default = false, Callback = function(v) spy.on = v == true end })
 sP:Toggle({ Id = "p-out", Name = "ขาออก", Default = true, Callback = function(v) spy.out = v == true end })
 sP:Toggle({ Id = "p-in", Name = "ขาเข้า", Default = true, Callback = function(v) spy.inn = v == true end })
+sP:Toggle({ Id = "p-quiet", Name = "ซ่อนข้อมูลท่วม (State rise/cue, Peer, PeerTick, Tick)", Default = true, Callback = function(v) spy.quiet = v == true end })
 sP:Input({ Id = "p-inc", Name = "เฉพาะชื่อ (คั่น ,)", Placeholder = "cast,input,state", Default = "", Callback = function(v) spy.include = parseList(v) end })
 sP:Input({ Id = "p-mute", Name = "ซ่อนชื่อ (คั่น ,)", Placeholder = "peer,net", Default = "", Callback = function(v) spy.mute = parseList(v) end })
 local sP2 = T.spy:Section({ Name = "ผลลัพธ์", Side = "Right", Icon = "save" })
@@ -1118,30 +1295,44 @@ end })
 sM2:Button({ Name = "ล้าง Macro", Icon = "rotate-ccw", Callback = function() macro.steps = {} macro.playing = false end })
 
 -- ออโต้ตกปลา
+local zoneOpts, zoneByLabel = {}, {}
+for _, id in ipairs(zoneIds) do
+    local lb = zoneLabel(id)
+    zoneOpts[#zoneOpts + 1] = lb
+    zoneByLabel[lb] = id
+end
 local sF = T.fish:Section({ Name = "ออโต้ตกปลา", Side = "Left", Icon = "trophy" })
 sF:Paragraph({
-    Title = "ก่อนเปิด",
-    Content = "1) ถือเบ็ดและเข้าโหมดตกปลาเองก่อน (สคริปต์ไม่ได้ควบคุมการเลือกเบ็ด)\n2) ยืนหันหน้าไปทางน้ำที่ตกได้ แล้วเปิดสวิตช์\n3) บอท: Cast → รอเหยื่อลง → ดึงรอก → กัด = hookset → สู้ปลา (รอก + กดรัวตอน Tug) → land → ตกซ้ำ",
+    Title = "ทำงานยังไง",
+    Content = "ถือเบ็ดก่อนเปิด → ถ้าไม่ได้อยู่ใกล้น้ำของโซนที่เลือก จะเดินไปริมน้ำ (ติดเกิน 5 วิ = วาร์ป) → หันหน้าเข้าน้ำ → เหวี่ยง → ปล่อยเหยื่อนิ่งรอกัด → กัด = hookset → สู้ปลา → land → ถังเต็มไปขายแล้วกลับมาที่เดิม",
 })
 sF:Toggle({ Id = "f-on", Name = "เปิดออโต้ตกปลา", Default = false, Callback = function(v)
     fish.on = v == true
-    if fish.on then setPhase("idle") else setReel(0) end
+    if fish.on then setPhase("idle") else setReel(0) fish.moving = false local h = hum() if h then h:MoveTo(h.RootPart and h.RootPart.Position or Vector3.zero) end end
 end })
+sF:Dropdown({ Id = "f-zone", Name = "โซนตกปลา (ล็อก = ใช้ canal แทน)", Options = zoneOpts, Default = zoneOpts[1], Callback = function(c) fish.zone = zoneByLabel[c] or "canal" end })
+sF:Toggle({ Id = "f-go", Name = "เดินไปริมน้ำเองเมื่อไม่ได้อยู่ใกล้", Default = true, Callback = function(v) fish.goWater = v == true end })
+sF:Slider({ Id = "f-near", Name = "ถือว่าใกล้น้ำเมื่อห่างไม่เกิน (stud)", Min = 6, Max = 30, Step = 1, Default = 18, Callback = function(v) fish.nearDist = tonumber(v) or 18 end })
 sF:Dropdown({ Id = "f-lure", Name = "เหยื่อ/ล่อ", Options = lureNames, Default = fish.lure, Callback = function(c) fish.lure = c end })
-sF:Slider({ Id = "f-power", Name = "แรงเหวี่ยง (0.1–1)", Min = 0.1, Max = 1, Step = 0.05, Default = 0.9, Callback = function(v) fish.power = tonumber(v) or 0.9 end })
+sF:Slider({ Id = "f-power", Name = "แรงเหวี่ยง (ลดลงถ้าเหยื่อข้ามไปตกฝั่งตรงข้าม)", Min = 0.1, Max = 1, Step = 0.05, Default = 0.6, Callback = function(v) fish.power = tonumber(v) or 0.6 end })
+sF:Slider({ Id = "f-wait", Name = "รอปลากัดนานสุด (วินาที) แล้วเหวี่ยงใหม่", Min = 10, Max = 180, Step = 5, Default = 45, Callback = function(v) fish.biteWait = tonumber(v) or 45 end })
+sF:Toggle({ Id = "f-jerk", Name = "กระตุกเหยื่อทุก 3 วิระหว่างรอ (ปิด = นิ่ง)", Default = false, Callback = function(v) fish.jerk = v == true end })
 sF:Slider({ Id = "f-delay", Name = "พักก่อนเหวี่ยงรอบใหม่ (วินาที)", Min = 0.5, Max = 10, Step = 0.5, Default = 1.5, Callback = function(v) fish.castDelay = tonumber(v) or 1.5 end })
 sF:Slider({ Id = "f-fight", Name = "แรงรอกตอนสู้ปลา (0.2–1)", Min = 0.2, Max = 1, Step = 0.05, Default = 0.75, Callback = function(v) fish.fightReel = tonumber(v) or 0.75 end })
 sF:Toggle({ Id = "f-tug", Name = "กดรัวตอน Tug (pull)", Default = true, Callback = function(v) fish.tug = v == true end })
-sF:Toggle({ Id = "f-cam", Name = "เหวี่ยงตามทิศกล้อง (ปิด = ตามทิศตัวละคร)", Default = false, Callback = function(v) fish.camDir = v == true end })
-sF:Toggle({ Id = "f-sell", Name = "ขายปลาอัตโนมัติทุก N ตัว (Input sell all)", Default = false, Callback = function(v) fish.autoSell = v == true end })
-sF:Slider({ Id = "f-sellN", Name = "ขายทุกกี่ตัว", Min = 1, Max = 40, Step = 1, Default = 8, Callback = function(v) fish.sellEvery = math.floor(tonumber(v) or 8) end })
+sF:Toggle({ Id = "f-sell", Name = "ถังเต็ม → ไปขายแล้วกลับมา", Default = true, Callback = function(v) fish.autoSell = v == true end })
+sF:Slider({ Id = "f-cap", Name = "ความจุถัง (ดูจากตัวเลข 0/5 บนจอ)", Min = 1, Max = 50, Step = 1, Default = 5, Callback = function(v) fish.bucketCap = math.floor(tonumber(v) or 5) end })
 local sF2 = T.fish:Section({ Name = "สถานะ", Side = "Right", Icon = "activity" })
 local fishInfo = sF2:Paragraph({ Title = "ตอนนี้", Content = "-" })
-sF2:Button({ Name = "ขายปลาทั้งหมดตอนนี้ (sell all)", Icon = "zap", Callback = function() inputFire("sell", { all = true }) notify("Info", "ขาย", "ส่งคำสั่งแล้ว (ถ้าเซิร์ฟเวอร์ต้องอยู่ใกล้เคาน์เตอร์ ให้ไปที่ร้านก่อน)", 4) end })
-sF2:Button({ Name = "ตัดสาย/ยกเลิก (cancel)", Icon = "rotate-ccw", Callback = function() inputFire("cancel") setReel(0) setPhase("idle") end })
+sF2:Button({ Name = "ขายปลาตอนนี้ (ไปเคาน์เตอร์แล้วกลับ)", Icon = "zap", Callback = function()
+    local was = fish.on
+    fish.on = true
+    task.spawn(function() sellTrip() fish.on = was end)
+end })
+sF2:Button({ Name = "ยกเลิก/เก็บเหยื่อ (cancel)", Icon = "rotate-ccw", Callback = function() inputFire("cancel") setReel(0) setPhase("idle") end })
 sF2:Paragraph({
     Title = "ข้อจำกัด (ยังไม่ได้ทดสอบ)",
-    Content = "ไม่ได้ทำ: Perfect cast (ต้องยิงให้ตรงช่วง band), สู้ปลาบอส/ปลาที่ต้องบังคับทิศ (steer), มินิเกมคันเบ็ดแบบ pole (poletap) ถ้าปลาหลุดบ่อย ลองลดแรงรอก หรือส่ง Spy ตอนตกปลา 1 ตัวมาให้ผมปรับ",
+    Content = "ยังไม่ทำ: Perfect cast, บังคับทิศตอนสู้ปลาบอส (steer), มินิเกมคันเบ็ด pole\nโซนล็อกตามรีเบิร์ด: canal 0, reservoir 1, upstream 3, mangrove 6, river 10, cave 15 (อ่านจาก FishingConfig ของเกม)",
 })
 
 -- ออโต้เฉพาะเกม
@@ -1247,7 +1438,7 @@ task.spawn(function()
         pcall(function() cardFile:SetValue(lastFile) end)
         pcall(function() srcProg:SetContent(srcOpt.progress ~= "" and srcOpt.progress or "ไม่ได้ทำงาน") end)
         pcall(function() macroInfo:SetContent(("%d ขั้น | %s | %s"):format(#macro.steps, macro.recording and "กำลังอัด" or macro.playing and "กำลังเล่น" or "หยุด", macro.last)) end)
-        pcall(function() fishInfo:SetContent(("เฟส: %s | จับได้ %d | กัด %d | หลุด %d | Tug: %s"):format(fish.phase, fish.caught, fish.bites, fish.lost, tostring(fish.tugging))) end)
+        pcall(function() fishInfo:SetContent(("เฟส: %s | เกม: %s | จับได้ %d | กัด %d | หลุด %d | ถัง %s/%d\nเดิน: %s"):format(fish.phase, tostring(player:GetAttribute("FishPhase")), fish.caught, fish.bites, fish.lost, tostring(player:GetAttribute("BucketN") or "?"), fish.bucketCap, fish.moveMsg)) end)
         pcall(function() routeInfo:SetContent(("ขาย %d | ไส้เดือน %d | ภารกิจ %d | กำหนดเอง %d"):format(route.stat.sell or 0, route.stat.worm or 0, route.stat.quest or 0, route.stat.custom or 0)) end)
         pcall(function() apInfo:SetContent(("กดไปแล้ว %d ครั้ง | Prompt ในแคช %d | fireproximityprompt=%s"):format(ap.fired, #ap.cache, tostring(CAP.fpp))) end)
         task.wait(0.8)
