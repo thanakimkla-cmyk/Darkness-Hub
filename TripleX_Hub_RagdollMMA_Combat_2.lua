@@ -1,13 +1,17 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v13)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v15)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v15: ทะลุการ์ด (ทดลอง) จาก Spy.txt 2026-11-27 · การ์ดสถิติ HitFx แยก สะอาด/แขนขวาง/ลดแรง/ล้ม/ยิงซ้ำ
+
+    v14: แก้ remote / ขยาย hitbox ใช้กับผู้เล่นทุกคนได้ทุกเซิร์ฟ (สาธารณะ/ส่วนตัว/ห้องแมตช์) ไม่ต้องอยู่ในรายชื่อเพื่อน · ปิดได้ที่สวิตช์ "ใช้กับผู้เล่นทุกคน"
 
     v13: แก้ remote / ขยาย hitbox ใช้กับผู้เล่นทุกคนได้ เมื่ออยู่ในเซิร์ฟส่วนตัว (VIP มีเจ้าของ) เท่านั้น · ระบบขยาย hitbox (ฝั่งเครื่องเรา)
 
     v12: AI แม่น/แรง/กันถูกจังหวะ ใช้ได้กับทุกเป้า (ไม่แก้ค่า remote)
         - เงยกล้องเล็งหัวจริง (จุดเล็งของเกมเคยอยู่ระดับลำตัว) · ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) ชิดเกินถอยหาระยะ
         - กันด้วยปุ่มบล็อกจริงของเกม (สถานะกันในเครื่องทันที) · อ่านจังหวะศัตรู: ท่าเราจะถึงช้ากว่าท่าถัดไปของเขา → ท่าเร็วกว่า/ยกการ์ดรอสวน
-        - การแก้ค่า remote (เข้าหัว/แรงกระแทก) ยังจำกัดที่บอท + ผู้เล่นในรายชื่อ
+        - (v12 เดิม) การแก้ค่า remote จำกัดที่บอท + รายชื่อ → v13/v14 ขยายแล้ว
 
     v11: จากผลเทส + Spy.txt 2026-11-27 (แพ้ ROHAN / หัวเราเหลือ 67% ใน ~7 วิ / สตามินา)
         - สตามินาคุมที่ server: HUD ขึ้น 100% (ล็อกฝั่ง client) แต่แถบของเกมลดจริง · ไม่มี remote ไหนส่งค่าสตามินา → ทำไม่จำกัดตรง ๆ ไม่ได้
@@ -1646,7 +1650,7 @@ cb = {
     players = true, bots = true,
     blocking = false, blockUntil = 0, busy = false,
     status = "ปิด", sent = { move = 0, strike = 0, block = 0, input = 0 },
-    hit = { total = 0, a3true = 0, a3false = 0 },
+    hit = { total = 0, a3true = 0, a3false = 0, clean = 0, inter = 0, red = 0, kd = 0, retry = 0 },
     wired = false,
     -- ตั้งค่า Auto Fight (uncalibrated ทั้งหมด)
     mode = "auto", style = STYLE_AUTO,
@@ -1690,11 +1694,15 @@ cb = {
     blockKey = true,       -- กันด้วยปุ่มบล็อกจริงของเกม (เกมตั้งสถานะกันในเครื่องเราทันที) สำรองด้วย remote
     rhythmOn = true,       -- จำจังหวะการออกท่าของศัตรู → ไม่เริ่มท่าช้าที่จะโดนตัดกลางทาง ยกการ์ดรอแทน
     sweetOn = true,        -- ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) · ประชิดเกินสำหรับหมัดตรง/เตะ = ไม่ออก ถอยหรือใช้ฮุก/อัปเปอร์/เข่า
-    remAll = false,        -- v13: แก้ remote/ขยาย hitbox กับผู้เล่นทุกคน · ทำงานเฉพาะในเซิร์ฟส่วนตัว (VIP) เท่านั้น
+    remAll = true,         -- v14: แก้ remote/ขยาย hitbox กับผู้เล่นทุกคนในทุกเซิร์ฟ (ปิดได้ที่ UI)
     hbOn = false,          -- v13: ขยาย hitbox ของเป้า (ฝั่งเครื่องเรา)
     hbScale = 2,           -- เท่าของขนาดเดิม
     hbPart = "Head",       -- ชิ้นส่วนที่ขยาย
     hbAlpha = 0.5,         -- ความโปร่งใสของชิ้นที่ขยาย (0 = ทึบ)
+    pierce = true,         -- v15: ทะลุการ์ด (ทดลอง): จุดโดนเป็นกลางหัวเสมอ + รอช่องว่างการ์ด + ยิงซ้ำเมื่อโดนแขนขวาง
+    pierceRadius = 1.3,    -- แขน/มือเป้าห่างเส้นหมัด→หัวไม่เกินนี้ (stud) = ถือว่าการ์ดบัง
+    pierceWait = 0.35,     -- รอช่องว่างสูงสุด (วินาที) ก่อนออกท่าใส่หัว
+    pierceRetry = true,    -- โดนแขนขวาง (HitFx arg3 true, dmg 0) → ยิง Strike หัวซ้ำ 1 ครั้ง
     remPlayers = {},       -- v11.1: ผู้เล่นที่ให้แก้ remote ด้วย (ชื่อ/ชื่อแสดง ตัวพิมพ์เล็ก) เช่น เพื่อนที่ซ้อมด้วย
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
@@ -1715,7 +1723,7 @@ local AF = {
     -- v10: บันทึกการป้องกัน (kind/วิธี/ผล) + คะแนนวิธีป้องกันต่อชนิดท่า + ค่า Head ของเรารอบก่อน
     eAtk = nil, eLastT = nil, eGap = nil, blockKeyDown = nil,
     hb = {},
-    tgt = nil, wantHead = true, modCount = { head = 0, power = 0, drop = 0, aim = 0 },
+    tgt = nil, wantHead = true, modCount = { head = 0, power = 0, drop = 0, aim = 0, pierce = 0 }, lastStrike = nil,
     defLog = {}, defScore = {}, headLast = nil, headDrops = 0, hurtAt = 0, tgtHead = nil, danger = false, lastPoke = 0, comboHint = 0,
 }
 -- ฟังก์ชันใหม่ของ v6 เก็บในตาราง X (กันชนขีดจำกัด local ของฟังก์ชัน)
@@ -2273,6 +2281,23 @@ local function onHitFx(...)
     if me and a[4] == me and type(a[3]) == "boolean" then
         cb.hit.total += 1
         if a[3] then cb.hit.a3true += 1 else cb.hit.a3false += 1 end
+        -- v15: แยกผลของ Strike เรา (จาก Spy.txt 2026-11-27: arg3 true = แขน/มือเป้าขวาง dmg 0 · arg6 true = ล้ม/น็อก impact ~8.4-8.9 เห็นเฉพาะเตะหัว)
+        if a[3] == true then
+            cb.hit.inter += 1
+            local ls = AF.lastStrike
+            if cb.pierce and cb.pierceRetry and ls and ls.tgt == a[5] and os.clock() - ls.t < 1 and not ls.retried then
+                ls.retried = true
+                task.delay(0.1, function()
+                    if not (alive and ls.tgt and ls.tgt.Parent and CR.Strike) then return end
+                    local h = ls.tgt:FindFirstChild("Head")
+                    if not h then return end
+                    cb.hit.retry += 1
+                    pcall(function() CR.Strike:FireServer(ls.name, ls.tgt, "Head", ls.speed, h.Position, ls.quality, workspace:GetServerTimeNow()) end)
+                end)
+            end
+        elseif a[8] == true then cb.hit.red += 1
+        else cb.hit.clean += 1 end
+        if a[6] == true then cb.hit.kd += 1 end
     end
     if not me then return end
     local now, models = os.clock(), {}
@@ -2891,6 +2916,7 @@ end
 
 -- ----- ออกท่า -----
 local function attackRemote(M, tgt, part, root, C, name)
+    X.waitGuardOpen(tgt, part)
     local point = pullToward(part.Position, root.Position, 0.5)
     if cb.blocking then fireBlock(false) end
     local okM = pcall(function() CR.Move:FireServer(name, point, part, workspace:GetServerTimeNow()) end)
@@ -2914,6 +2940,7 @@ local function attackRemote(M, tgt, part, root, C, name)
 end
 
 local function attackInput(M, spec, part, pitch)
+    X.waitGuardOpen(part and part.Parent, part)
     if cb.face then faceTo(part.Position, pitch) end
     if cb.blocking then fireBlock(false) end
     local ok = doInput(spec)
@@ -3222,7 +3249,7 @@ local function fightStep()
     local head = ("เป้า %s | ห่างราก %.1f | ย่าน: %s | สตามินา %s | เป้า: %s หัว%.0f ตัว%.0f ขา%.0f%s | หัวเรา %s%s"):format(tgt.Name, rootDist, band,
         sf and ("%.0f%%"):format(sf * 100) or "?", gs.guardTxt, gs.head * 100, gs.body * 100, gs.legs * 100, gs.rocked and " มึน" or "",
         myHf and ("%.0f%%"):format(myHf * 100) or "?", AF.danger and " ⚠ระวัง" or "")
-        .. ("\nแก้ remote: เข้าหัว %d | แรง %d | เล็ง %d | ทิ้ง AIStruck %d"):format(AF.modCount.head, AF.modCount.power, AF.modCount.aim, AF.modCount.drop)
+        .. ("\nแก้ remote: เข้าหัว %d | แรง %d | เล็ง %d | ทิ้ง AIStruck %d | จุดกลางหัว %d"):format(AF.modCount.head, AF.modCount.power, AF.modCount.aim, AF.modCount.drop, AF.modCount.pierce)
     AF.report = head .. "\n" .. rowsText(rows)
 
     -- จังหวะเค้าเตอร์ / ท่าของเป้าที่กำลังมา
@@ -3421,8 +3448,8 @@ function X.isBot(m)
     return m:FindFirstChildOfClass("Humanoid") ~= nil or m:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
--- เป้าที่ให้แก้ remote: บอท หรือ ผู้เล่นที่อยู่ในรายชื่อ (ชื่อผู้ใช้/ชื่อแสดง)
--- เซิร์ฟส่วนตัว (VIP) ที่มีเจ้าของ · ห้องที่เกมจองไว้ (reserved เช่นห้องแมตช์) OwnerId = 0 ไม่นับ
+-- เป้าที่ให้แก้ remote: บอท + ผู้เล่นทุกคน (เมื่อเปิด remAll) หรือผู้เล่นในรายชื่อ (ชื่อผู้ใช้/ชื่อแสดง) · ไม่ผูกกับประเภทเซิร์ฟ
+-- X.privateServer ไม่ได้ใช้ตัดสินแล้ว (เก็บไว้เป็นตัวช่วยตรวจ)
 function X.privateServer()
     local ok, id, owner = pcall(function() return game.PrivateServerId, game.PrivateServerOwnerId end)
     return ok and type(id) == "string" and id ~= "" and type(owner) == "number" and owner ~= 0
@@ -3433,7 +3460,7 @@ function X.modTarget(m)
     if typeof(m) ~= "Instance" then return false end
     local pl = Players:GetPlayerFromCharacter(m)
     if not pl or pl == player then return false end
-    if cb.remAll and X.privateServer() then return true end
+    if cb.remAll then return true end
     if #cb.remPlayers == 0 then return false end
     local n, d = pl.Name:lower(), pl.DisplayName:lower()
     for _, w in ipairs(cb.remPlayers) do
@@ -3469,6 +3496,12 @@ function X.modOut(remote, a)
         if not X.modTarget(tgt) then return nil end
         local changed = false
         local h = tgt:FindFirstChild("Head")
+        AF.lastStrike = { name = a[1], tgt = tgt, speed = a[4], quality = a[6], t = os.clock() }
+        if cb.pierce and h and a[3] == "Head" and typeof(a[5]) == "Vector3" and (a[5] - h.Position).Magnitude > 0.05 then
+            a[5] = h.Position
+            AF.modCount.pierce += 1
+            changed = true
+        end
         if wantHead and h and X.GUARD_PART[a[3]] then
             a[3], a[5] = "Head", h.Position
             AF.modCount.head += 1
@@ -3495,6 +3528,39 @@ function X.modOut(remote, a)
     end
     return nil
 end
+-- ----- v15: ทะลุการ์ด -----
+-- Spy.txt 2026-11-27: Jab 47 ครั้ง → โดนหัวสะอาด 37 / แขน-มือขวาง 6 (dmg 0) / ไม่มี HitFx 4 · ชิ้นที่ขวางเป็นมือ/แขนเสมอ = เขตกายภาพ
+-- server เลือกชิ้นที่โดนเอง (ส่ง "Head" แล้วยังได้ LeftHand) จึงทำได้แค่: ออกท่าตอนเส้นหมัด→หัวไม่มีแขนบัง + ส่งจุดโดนกลางหัว + ยิงซ้ำ
+-- ยังไม่ยืนยันว่า server ใช้ "จุดโดน" ตัดสินหรือไม่ · ดูผลจากการ์ด HitFx (สะอาด/ขวาง)
+X.GUARD_LIMBS = { "LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm" }
+
+function X.guardCovers(tgt, from)
+    local h = tgt and tgt:FindFirstChild("Head")
+    if not (h and typeof(from) == "Vector3") then return false end
+    local ab = h.Position - from
+    local len2 = ab:Dot(ab)
+    if len2 < 1e-4 then return false end
+    for _, n in ipairs(X.GUARD_LIMBS) do
+        local l = tgt:FindFirstChild(n)
+        if l and l:IsA("BasePart") then
+            local t = math.clamp((l.Position - from):Dot(ab) / len2, 0, 1)
+            if (from + ab * t - l.Position).Magnitude < cb.pierceRadius then return true end
+        end
+    end
+    return false
+end
+
+-- รอจนการ์ดเปิด (ไม่เกิน pierceWait) · ใช้ก่อนออกท่าใส่หัว
+function X.waitGuardOpen(tgt, part)
+    if not (cb.pierce and part and part.Name == "Head" and tgt) then return end
+    local t0 = os.clock()
+    while alive and os.clock() - t0 < cb.pierceWait do
+        local r = myRoot()
+        if not (r and tgt.Parent and X.guardCovers(tgt, r.Position + Vector3.new(0, 1.5, 0))) then return end
+        task.wait(0.04)
+    end
+end
+
 -- ----- v13: ขยาย hitbox (เปลี่ยนขนาดชิ้นส่วนของเป้าในเครื่องเรา ให้แขน/ขาเราแตะโดนง่ายขึ้น) -----
 -- ไม่ชน (CanCollide false) + ไม่มีมวล กันฟิสิกส์ ragdoll ของเป้าเพี้ยน · คืนขนาดเดิมเมื่อปิด/เป้าไม่เข้าเงื่อนไข
 function X.hbRestore(p)
@@ -3835,21 +3901,22 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-bots", Name = "ตีบอท/คู่ซ้อม (AIFighters, BoutBots, CareerTraining, ComparisonDummies)", Default = true, Callback = function(v) cb.bots = v == true end })
     a:Toggle({ Id = "af-hud", Name = "แสดงสถานะ + ตารางระยะบนจอ", Default = true, Callback = function(v) cb.hud = v == true setHud(cb.hud) end })
 
-    local r = S("แก้ค่า remote + hitbox · บอท / ผู้เล่นในรายชื่อ / ทุกคนในเซิร์ฟส่วนตัว", "Left")
-    r:Toggle({ Id = "rm-all", Name = "ใช้กับผู้เล่นทุกคน (เฉพาะเซิร์ฟส่วนตัว VIP)", Description = "ทำงานเมื่ออยู่ในเซิร์ฟส่วนตัวที่มีเจ้าของเท่านั้น · เซิร์ฟสาธารณะ/ห้องแมตช์ของเกม = ใช้เฉพาะบอท + รายชื่อ", Default = false,
+    local r = S("แก้ค่า remote + hitbox · บอท / ทุกคนในทุกเซิร์ฟ", "Left")
+    r:Toggle({ Id = "rm-all", Name = "ใช้กับผู้เล่นทุกคน (ทุกเซิร์ฟ)", Description = "แก้ remote + ขยาย hitbox กับผู้เล่นทุกคน ไม่ต้องเป็นเพื่อน/อยู่ในรายชื่อ · ใช้ได้ทั้งเซิร์ฟสาธารณะ ส่วนตัว และห้องแมตช์ · ปิด = เฉพาะบอท + รายชื่อ", Default = true,
         Callback = function(v)
             cb.remAll = v == true
-            if cb.remAll then
-                local priv = X.privateServer()
-                uiNotify(priv and "Success" or "Warning", "ทุกคน", priv and "อยู่ในเซิร์ฟส่วนตัว: ใช้กับทุกคนแล้ว" or "ไม่ใช่เซิร์ฟส่วนตัว: ใช้เฉพาะบอท + รายชื่อ", 4)
-            end
+            uiNotify(cb.remAll and "Success" or "Warning", "ทุกคน", cb.remAll and "ใช้กับผู้เล่นทุกคนในทุกเซิร์ฟแล้ว" or "ใช้เฉพาะบอท + รายชื่อ", 4)
         end })
     r:Toggle({ Id = "hb-on", Name = "ขยาย hitbox ของเป้า", Description = "ขยายชิ้นส่วนของเป้าในเครื่องเรา ให้แขน/ขาแตะโดนง่าย (ใช้กับเป้ากลุ่มเดียวกับการแก้ remote)", Default = false,
         Callback = function(v) cb.hbOn = v == true if not cb.hbOn then pcall(X.hbRestoreAll) end end })
     r:Dropdown({ Id = "hb-part", Name = "ชิ้นส่วนที่ขยาย", Options = { "Head", "UpperTorso", "HumanoidRootPart" }, Default = "Head",
         Callback = function(c) pcall(X.hbRestoreAll) cb.hbPart = c end })
-    r:Slider({ Id = "hb-scale", Name = "ขนาด hitbox (เท่า)", Min = 1, Max = 5, Step = 0.1, Default = 2, Callback = function(v) cb.hbScale = tonumber(v) or 2 end })
+    r:Slider({ Id = "hb-scale", Name = "ขนาด hitbox (เท่า)", Min = 1, Max = 8, Step = 0.1, Default = 2, Callback = function(v) cb.hbScale = tonumber(v) or 2 end })
     r:Slider({ Id = "hb-alpha", Name = "ความโปร่งใสชิ้นที่ขยาย", Min = 0, Max = 1, Step = 0.05, Default = 0.5, Callback = function(v) cb.hbAlpha = tonumber(v) or 0.5 end })
+    r:Toggle({ Id = "pc-on", Name = "ทะลุการ์ด (ทดลอง)", Description = "ส่งจุดโดนกลางหัวเสมอ + รอช่องว่างตอนแขน/มือเป้าบังเส้นหมัด + ยิงซ้ำ 1 ครั้งเมื่อโดนแขนขวาง · ดูผลที่การ์ด HitFx (สะอาด/แขนขวาง)", Default = true, Callback = function(v) cb.pierce = v == true end })
+    r:Slider({ Id = "pc-radius", Name = "ระยะที่ถือว่าการ์ดบัง (stud)", Min = 0.5, Max = 3, Step = 0.1, Default = 1.3, Callback = function(v) cb.pierceRadius = tonumber(v) or 1.3 end })
+    r:Slider({ Id = "pc-wait", Name = "รอช่องว่างการ์ดสูงสุด (วินาที)", Min = 0, Max = 1, Step = 0.05, Default = 0.35, Callback = function(v) cb.pierceWait = tonumber(v) or 0.35 end })
+    r:Toggle({ Id = "pc-retry", Name = "ยิงซ้ำเมื่อโดนแขนขวาง", Default = true, Callback = function(v) cb.pierceRetry = v == true end })
     r:Input({ Id = "rm-players", Name = "ใช้กับผู้เล่นด้วย (ชื่อ คั่นด้วย ,)", Placeholder = "ชื่อผู้ใช้หรือชื่อแสดง เช่น friend1, friend2", Default = "",
         Callback = function(v) cb.remPlayers = parseList(v) end })
     r:Toggle({ Id = "rm-head", Name = "บังคับเข้าหัว", Description = "Strike/Move ที่โดนลำตัว/แขน (การ์ด) → ส่งเป็นหัว · จุดเล็ง (ScreenPos) = หัวเป้า (log: จุดเล็งอยู่ระดับลำตัวตลอด)", Default = true, Callback = function(v) cb.remHead = v == true end })
@@ -4621,7 +4688,7 @@ task.spawn(function()
         pcall(function() cardSpy:SetValue(spy.on and ("เปิด · " .. #spy.buf .. " / ดัก " .. spy.watchedCount) or "ปิด") end)
         pcall(function() cardFile:SetValue(lastFile) end)
         pcall(function() cardCombat:SetValue((cb.blockOn and "กัน " or "") .. (cb.strikeOn and "ตี " or "") .. "· " .. cb.status .. (" | ส่ง Move %d Strike %d Block %d"):format(cb.sent.move, cb.sent.strike, cb.sent.block)) end)
-        pcall(function() cardHits:SetValue(("%d (arg3 true %d / false %d)"):format(cb.hit.total, cb.hit.a3true, cb.hit.a3false)) end)
+        pcall(function() cardHits:SetValue(("%d · สะอาด %d / แขนขวาง %d / ลดแรง %d / ล้ม %d / ยิงซ้ำ %d"):format(cb.hit.total, cb.hit.clean, cb.hit.inter, cb.hit.red, cb.hit.kd, cb.hit.retry)) end)
         pcall(function() repProg:SetContent(("ยิงแล้ว %d ครั้ง | ล่าสุด: %s | จำไว้ %d remote"):format(replay.count, replay.last, #rec.order)) end)
         pcall(function() srcProg:SetContent(srcOpt.progress ~= "" and srcOpt.progress or "ไม่ได้ทำงาน") end)
         -- การ์ด "ยังทำไม่ได้": ถ้า Spy เคยเห็น remote ที่เกี่ยวข้อง ให้บอกจำนวน (ยังไม่ใช่ว่าฟีเจอร์พร้อม)
