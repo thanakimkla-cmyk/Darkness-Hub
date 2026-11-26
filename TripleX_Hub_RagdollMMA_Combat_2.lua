@@ -1,6 +1,12 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v15)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v16)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v16: จัดแท็บใหม่ — ต่อสู้ + ออโต้ อยู่บนสุด, Dump (ข้อมูลเกม + ซอร์ส รวมแท็บเดียว) ล่างสุด
+        - รวมแท็บ ฝึก/Career + แมตช์/บอท/Rank + ร้าน/Pass/โค้ด เป็นแท็บ "ออโต้" (รายการสิ่งที่ยังขาดข้อมูลอยู่ในนั้น)
+        - รวมฟังก์ชันซ้ำ: resolveFightRemotes → resolveCombat · fireFightMode → sendFightMode · stateOf → fightState
+        - สุ่มอีโมท (Taunt) ทำได้แล้ว + ออโต้สุ่มตอนไม่มีศัตรูใกล้
+        - "ใช้กับผู้เล่นทุกคน" กลับไปทำงานเฉพาะเซิร์ฟส่วนตัว (VIP) เหมือน v13 ค่าเริ่มปิด
 
     v15: ทะลุการ์ด (ทดลอง) จาก Spy.txt 2026-11-27 · การ์ดสถิติ HitFx แยก สะอาด/แขนขวาง/ลดแรง/ล้ม/ยิงซ้ำ
 
@@ -1407,20 +1413,21 @@ end))
 ----------------------------------------------------------------
 pcall(function() window:Search({ Placeholder = "Search", Icon = "search" }) end)
 
-local CAT_OV, CAT_OK, CAT_NO, CAT_IF = "ภาพรวม", "ใช้งานได้ตอนนี้", "ยังทำไม่ได้ (รอข้อมูล)", "Interface"
-local T = {
-    overview = window:Tab({ Id = "overview", Name = "ภาพรวม", Category = CAT_OV, Icon = "house" }),
-    spy = window:Tab({ Id = "spy", Name = "Remote Spy", Category = CAT_OK, Icon = "activity" }),
-    dump = window:Tab({ Id = "dump", Name = "Dump ข้อมูลเกม", Category = CAT_OK, Icon = "briefcase" }),
-    src = window:Tab({ Id = "src", Name = "Dump ซอร์สสคริปต์", Category = CAT_OK, Icon = "code" }),
-    visual = window:Tab({ Id = "visual", Name = "ภาพ & FPS", Category = CAT_OK, Icon = "sparkles" }),
-    fight = window:Tab({ Id = "fight", Name = "ต่อสู้", Category = CAT_OK, Icon = "shield-alert" }),
-    replay = window:Tab({ Id = "replay", Name = "Replay / Macro", Category = CAT_OK, Icon = "rotate-ccw" }),
-    train = window:Tab({ Id = "no-train", Name = "ฝึก / Career", Category = CAT_NO, Icon = "trophy" }),
-    match = window:Tab({ Id = "no-match", Name = "แมตช์ / บอท / Rank", Category = CAT_NO, Icon = "navigation" }),
-    shop = window:Tab({ Id = "no-shop", Name = "ร้าน / Pass / โค้ด", Category = CAT_NO, Icon = "shopping-bag" }),
-    prefs = window:Tab({ Id = "settings", Name = "Preferences", Category = CAT_IF, Icon = "settings" }),
-}
+-- v16: ลำดับแท็บ ต่อสู้ + ออโต้ อยู่บนสุด · Dump (ข้อมูลเกม + ซอร์ส รวมแท็บเดียว) อยู่ล่างสุด
+--      แท็บ "ฝึก / Career", "แมตช์ / บอท / Rank", "ร้าน / Pass / โค้ด" รวมเป็นแท็บ "ออโต้" แท็บเดียว
+local CAT_MAIN, CAT_TOOL, CAT_IF, CAT_DUMP = "ต่อสู้ & ออโต้", "เครื่องมือ", "Interface", "Dump / ดีบัก"
+local T = {}
+T.fight = window:Tab({ Id = "fight", Name = "ต่อสู้", Category = CAT_MAIN, Icon = "shield-alert" })
+T.auto = window:Tab({ Id = "auto", Name = "ออโต้ (แรงค์ / บอท / สุ่ม / ฝึก)", Category = CAT_MAIN, Icon = "trophy" })
+T.overview = window:Tab({ Id = "overview", Name = "ภาพรวม", Category = CAT_TOOL, Icon = "house" })
+T.spy = window:Tab({ Id = "spy", Name = "Remote Spy", Category = CAT_TOOL, Icon = "activity" })
+T.replay = window:Tab({ Id = "replay", Name = "Replay / Macro", Category = CAT_TOOL, Icon = "rotate-ccw" })
+T.visual = window:Tab({ Id = "visual", Name = "ภาพ & FPS", Category = CAT_TOOL, Icon = "sparkles" })
+T.prefs = window:Tab({ Id = "settings", Name = "Preferences", Category = CAT_IF, Icon = "settings" })
+T.dump = window:Tab({ Id = "dump", Name = "Dump (ข้อมูลเกม + ซอร์ส)", Category = CAT_DUMP, Icon = "briefcase" })
+-- ชื่อเดิมที่โค้ดส่วนอื่นอ้างถึง ชี้ไปแท็บที่รวมแล้ว (ปุ่ม/ส่วนเดิมทำงานเหมือนเดิม)
+T.src, T.train, T.match, T.shop = T.dump, T.auto, T.auto, T.auto
+pcall(function() window:SelectTab("fight") end)
 
 -- ===== ภาพรวม =====
 local placeOk = game.PlaceId == EXPECT_PLACE
@@ -1694,7 +1701,7 @@ cb = {
     blockKey = true,       -- กันด้วยปุ่มบล็อกจริงของเกม (เกมตั้งสถานะกันในเครื่องเราทันที) สำรองด้วย remote
     rhythmOn = true,       -- จำจังหวะการออกท่าของศัตรู → ไม่เริ่มท่าช้าที่จะโดนตัดกลางทาง ยกการ์ดรอแทน
     sweetOn = true,        -- ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) · ประชิดเกินสำหรับหมัดตรง/เตะ = ไม่ออก ถอยหรือใช้ฮุก/อัปเปอร์/เข่า
-    remAll = true,         -- v14: แก้ remote/ขยาย hitbox กับผู้เล่นทุกคนในทุกเซิร์ฟ (ปิดได้ที่ UI)
+    remAll = false,        -- v16: แก้ remote/ขยาย hitbox กับผู้เล่นทุกคน · ทำงานเฉพาะในเซิร์ฟส่วนตัว (VIP มีเจ้าของ) เหมือน v13
     hbOn = false,          -- v13: ขยาย hitbox ของเป้า (ฝั่งเครื่องเรา)
     hbScale = 2,           -- เท่าของขนาดเดิม
     hbPart = "Head",       -- ชิ้นส่วนที่ขยาย
@@ -1740,7 +1747,11 @@ local function resolveCombat()
         if not (r and r:IsA("RemoteEvent")) then return false, "ไม่พบ RemoteEvent " .. n end
         CR[n] = r
     end
-    CR.FightMode = f:FindFirstChild("FightMode")
+    -- v16: รวม resolveFightRemotes เดิมไว้ที่นี่ (remote เสริม ไม่มีก็ไม่ล้ม)
+    for _, n in ipairs({ "Grapple", "Slip", "GetUp", "Stance", "FightMode", "Emote" }) do
+        local r = f:FindFirstChild(n)
+        CR[n] = (r and r:IsA("RemoteEvent")) and r or nil
+    end
     return true
 end
 
@@ -3119,18 +3130,10 @@ local function lockOnKey(C)
     return false
 end
 
+-- v16: รวมกับ sendFightMode ของบล็อก 5b (ตัวเดียว เงื่อนไขเดียวกัน) ส่ง true เสมอ ไม่ปิดโหมดโดยไม่ตั้งใจ
 local function fireFightMode()
-    local ok0, err0 = ensureCombat()
-    if not ok0 then return false, err0 end
-    if not CR.FightMode then return false, "ไม่พบ RemoteEvent FightMode" end
-    local _, me = myRoot()
-    if not me then return false, "ไม่มีตัวละคร" end
-    if fightState(me) == "Workout" or me:GetAttribute("InBout") == true
-        or player:GetAttribute("MatchState") == "Tutorial" or me:GetAttribute("LeagueRef") == true then
-        return false, "สถานะตอนนี้ไม่อนุญาตให้สลับ FightMode (Workout/InBout/Tutorial/League)"
-    end
-    CR.FightMode:FireServer(true) -- ส่งค่า bool ไม่ใช่การสลับ จึงไม่ปิดโหมดโดยไม่ตั้งใจ
-    return true
+    if cb.api.fightMode then return cb.api.fightMode(true) end
+    return false, "ระบบ FightMode ยังไม่พร้อม (บล็อก 5b โหลดไม่สำเร็จ)"
 end
 
 -- ควรจับล็อกไหม: สวนเตะ / เป้ามึน / เป้าเหนื่อย / ตีไม่เข้าหลายครั้ง (การ์ดแน่น)
@@ -3460,7 +3463,7 @@ function X.modTarget(m)
     if typeof(m) ~= "Instance" then return false end
     local pl = Players:GetPlayerFromCharacter(m)
     if not pl or pl == player then return false end
-    if cb.remAll then return true end
+    if cb.remAll and X.privateServer() then return true end
     if #cb.remPlayers == 0 then return false end
     local n, d = pl.Name:lower(), pl.DisplayName:lower()
     for _, w in ipairs(cb.remPlayers) do
@@ -3901,11 +3904,14 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-bots", Name = "ตีบอท/คู่ซ้อม (AIFighters, BoutBots, CareerTraining, ComparisonDummies)", Default = true, Callback = function(v) cb.bots = v == true end })
     a:Toggle({ Id = "af-hud", Name = "แสดงสถานะ + ตารางระยะบนจอ", Default = true, Callback = function(v) cb.hud = v == true setHud(cb.hud) end })
 
-    local r = S("แก้ค่า remote + hitbox · บอท / ทุกคนในทุกเซิร์ฟ", "Left")
-    r:Toggle({ Id = "rm-all", Name = "ใช้กับผู้เล่นทุกคน (ทุกเซิร์ฟ)", Description = "แก้ remote + ขยาย hitbox กับผู้เล่นทุกคน ไม่ต้องเป็นเพื่อน/อยู่ในรายชื่อ · ใช้ได้ทั้งเซิร์ฟสาธารณะ ส่วนตัว และห้องแมตช์ · ปิด = เฉพาะบอท + รายชื่อ", Default = true,
+    local r = S("แก้ค่า remote + hitbox · บอท / รายชื่อ / ทุกคนในเซิร์ฟส่วนตัว", "Left")
+    r:Toggle({ Id = "rm-all", Name = "ใช้กับผู้เล่นทุกคน (เฉพาะเซิร์ฟส่วนตัว VIP)", Description = "ทำงานเมื่ออยู่ในเซิร์ฟส่วนตัวที่มีเจ้าของเท่านั้น · เซิร์ฟสาธารณะ/ห้องแมตช์ = ใช้เฉพาะบอท + รายชื่อ", Default = false,
         Callback = function(v)
             cb.remAll = v == true
-            uiNotify(cb.remAll and "Success" or "Warning", "ทุกคน", cb.remAll and "ใช้กับผู้เล่นทุกคนในทุกเซิร์ฟแล้ว" or "ใช้เฉพาะบอท + รายชื่อ", 4)
+            if cb.remAll then
+                local priv = X.privateServer()
+                uiNotify(priv and "Success" or "Warning", "ทุกคน", priv and "อยู่ในเซิร์ฟส่วนตัว: ใช้กับทุกคนแล้ว" or "ไม่ใช่เซิร์ฟส่วนตัว: ใช้เฉพาะบอท + รายชื่อ", 4)
+            end
         end })
     r:Toggle({ Id = "hb-on", Name = "ขยาย hitbox ของเป้า", Description = "ขยายชิ้นส่วนของเป้าในเครื่องเรา ให้แขน/ขาแตะโดนง่าย (ใช้กับเป้ากลุ่มเดียวกับการแก้ remote)", Default = false,
         Callback = function(v) cb.hbOn = v == true if not cb.hbOn then pcall(X.hbRestoreAll) end end })
@@ -4032,33 +4038,20 @@ local function grappleFn(name, ...)
     return nil
 end
 
-local function resolveFightRemotes()
-    local f = ReplicatedStorage
-    for _, seg in ipairs(COMBAT.remotesPath) do f = f and f:FindFirstChild(seg) end
-    if not f then return false, "ไม่พบ ReplicatedStorage.Combat.Remotes" end
-    for _, n in ipairs({ "Grapple", "Slip", "GetUp", "Stance", "FightMode", "Emote" }) do
-        local r = f:FindFirstChild(n)
-        CR[n] = (r and r:IsA("RemoteEvent")) and r or nil
-    end
-    return true
-end
-
+-- v16: resolveFightRemotes เดิมรวมเข้า resolveCombat (เรียกผ่าน ensureCombat) แล้ว
 local function faReady(needRemote)
     local ok, err = ensureCombat()
     if not ok then return false, err end
-    local ok2, err2 = resolveFightRemotes()
-    if not ok2 then return false, err2 end
     if needRemote and not CR[needRemote] then return false, "ไม่พบ RemoteEvent " .. needRemote end
     local root, me = myRoot()
     if not root then return false, "ไม่มีตัวละคร" end
     return true, root, me
 end
 
+-- v16: ใช้ fightState ตัวเดียวกับบล็อกออโต้ต่อสู้ (ซอร์สใช้ FightState or "Active")
 local function stateOf(model)
     if typeof(model) ~= "Instance" then return nil end
-    local ok, s = pcall(function() return model:GetAttribute("FightState") end)
-    if not ok then return nil end
-    return s or "Active" -- ซอร์สใช้ (FightState or "Active")
+    return fightState(model) or "Active"
 end
 
 local function pickWhere(origin, range, pred)
@@ -4312,6 +4305,7 @@ end
 
 -- ส่งฟังก์ชันให้ AI ในบล็อกออโต้ต่อสู้ใช้ (หลบ / จับล็อก / ผลักหนี / ลงพื้น)
 cb.api.slip = sendSlip
+cb.api.fightMode = sendFightMode
 cb.api.slipReady = function() return os.clock() - FA.lastSlip >= FA.gap.slip end
 cb.api.grab = grabCycle
 cb.api.shove = sendShove
@@ -4393,6 +4387,34 @@ secTaunt:Button({ Name = "Taunt ช่องถัดไป (วนตามท�
         reportResult("Taunt " .. tostring(key), sendTaunt(key))
     end })
 secTaunt:Button({ Name = "หยุด Emote", Icon = "sparkles", Callback = function() reportResult("Emote stop", sendEmoteStop()) end })
+
+-- v16: สุ่มอีโมท (Taunt ที่ตั้งไว้ใน Combat.Emotes) ทำได้แล้ว · ออโต้สุ่มทุก N วินาที เฉพาะตอนไม่มีศัตรูใกล้
+local secRnd = T.auto:Section({ Name = "สุ่มอีโมท (ใช้ได้แล้ว)", Side = "Left", Icon = "sparkles" })
+FA.rndOn, FA.rndEvery, FA.rndAt = false, 8, 0
+local function randomTaunt()
+    local keys = tauntKeys()
+    if #keys == 0 then return false, "อ่านรายการ Taunt จาก Combat.Emotes ไม่ได้ หรือยังไม่ได้ตั้งไว้" end
+    local key = keys[math.random(1, #keys)]
+    local ok, err = sendTaunt(key)
+    return ok, ok and key or err
+end
+secRnd:Button({ Name = "สุ่ม Taunt 1 ครั้ง", Icon = "sparkles", Callback = function()
+    local ok, res = randomTaunt()
+    reportResult("สุ่ม Taunt " .. (ok and tostring(res) or ""), ok, res)
+end })
+secRnd:Toggle({ Id = "rnd-auto", Name = "สุ่ม Taunt อัตโนมัติ", Description = "ทำเฉพาะตอนไม่มีศัตรูในระยะ 12 stud (ไม่ขัดตอนสู้)", Default = false, Callback = function(v) FA.rndOn = v == true end })
+secRnd:Slider({ Id = "rnd-every", Name = "สุ่มทุก (วินาที)", Min = 3, Max = 60, Step = 1, Default = 8, Callback = function(v) FA.rndEvery = tonumber(v) or 8 end })
+task.spawn(function()
+    while alive and not window._destroyed do
+        if FA.rndOn and os.clock() >= FA.rndAt then
+            FA.rndAt = os.clock() + FA.rndEvery
+            local root = myRoot()
+            local near = root and pickWhere(root.Position, 12, function() return true end)
+            if root and not near then pcall(randomTaunt) end
+        end
+        task.wait(0.5)
+    end
+end)
 
 local secRead = T.fight:Section({ Name = "ค่าสถานะ (อ่านอย่างเดียว)", Side = "Right", Icon = "activity" })
 local readMe = secRead:Paragraph({ Title = "ตัวเรา", Content = "-" })
@@ -4577,35 +4599,29 @@ end
 pending(T.fight, "กอดขั้นสูง (backtake / reartake / lockstep / hooks / pummel / lift)", "navigation",
     "args ของคำสั่งพวกนี้อยู่ในซอร์ส FighterController แต่ส่งตามสถานะภายในของโมดูล Combat.Grapple (startLock, lockRound, rearTake ฯลฯ) ซึ่งอยู่ใน CombatModules_001.lua ที่ยังไม่ได้ส่งมา ต้องการ: CombatModules_001.lua (Grapple, Ground, CombatConfig, FightRules, Emotes, FighterAnim)",
     {})
-pending(T.train, "ฝึกอัตโนมัติ (Workout)", "trophy",
-    "ยังไม่มี log ตอนซ้อม ทำมือ 1 รอบแล้วใช้แท็บ Replay / Macro ยิงซ้ำ Workout หรือ Training ได้ (ความหมาย args ยังไม่รู้) ต้องการเพื่อทำให้ครบ: log 1 รอบ + ซอร์ส PlayerScripts ที่เรียก remote นี้",
+-- v16: ทุกฟังก์ชันที่ยังล็อกอยู่ รวมในแท็บ "ออโต้" · สิ่งที่ต้องส่งมาเขียนให้ทำตามได้ทีละข้อ
+-- วิธีเก็บ log: เปิด Remote Spy (ขาออก) → ทำสิ่งนั้นด้วยมือ 1 รอบ → เซฟ Spy.txt · ซอร์ส: แท็บ Dump → สคริปต์เดี่ยว
+pending(T.auto, "ออโต้ลงแรงค์ (Ranked / League)", "trophy",
+    "ต้องการ: (1) Spy ตอนกดเข้าคิวแรงค์ → จนเริ่มแมตช์ → จนจบแมตช์และกลับคิว (2) ซอร์ส Ranked, League, MatchConfig, BoutClient (3) Spy ขาเข้า Bout.Event ตลอดแมตช์ (ใช้รู้ว่าแมตช์จบ/เริ่มยก) · ตอนนี้ยังไม่เคยเห็น Ranked/LeagueRemote/LeagueCall/Match.Request ถูกเรียก",
+    { "Ranked", "League", "LeagueRemote", "LeagueCall", "Match" })
+pending(T.auto, "ออโต้บอท (เริ่มสปาร์ / ต่อแมตช์บอทวนไป)", "shield-alert",
+    "ต้องการ: (1) Spy ตอนเลือกบอท/กดเริ่มสปาร์ (คาดว่า Bout.Bot หรือ Remotes.AIStyle) (2) Spy ตอนแมตช์บอทจบ + กดเล่นต่อ/ออก (3) ซอร์ส Sparring, BoutClient · ส่วนการต่อยในแมตช์ใช้ \"เปิดออโต้ต่อสู้\" ในแท็บต่อสู้ได้แล้ว",
+    { "Bot", "AIStyle", "Bout" })
+pending(T.auto, "ออโต้สุ่มเปิด (สปิน Perk / กล่อง / ร้าน)", "sparkles",
+    "ต้องการ: (1) Spy ตอนกดสุ่ม 1 ครั้ง (Perks.Request / Store.Request เป็น RemoteFunction ต้องเห็นทั้ง args และค่าที่ตอบกลับ) (2) ซอร์ส PerkRolls, StoreConfig (3) ชื่อ Attribute/ค่าเงินที่ใช้สุ่ม (ใช้หยุดเมื่อเงินหมด) · ระหว่างรอ: ทำมือ 1 ครั้งแล้วใช้แท็บ Replay / Macro ยิงซ้ำได้",
+    { "Perks", "Store", "ShopRemotes" })
+pending(T.auto, "สุ่มอีโมทจากร้าน/กาชา (ไม่ใช่ Taunt)", "sparkles",
+    "Taunt ที่มีอยู่แล้วสุ่มได้ (ส่วนซ้าย) · ถ้าหมายถึงสุ่มซื้ออีโมทใหม่ ต้องการ: Spy ตอนสุ่ม/ซื้ออีโมท 1 ครั้ง + ซอร์ส EmoteShop / Emotes",
+    { "Emote", "Store" })
+pending(T.auto, "ฝึกอัตโนมัติ (Workout / กระสอบ / ยิม)", "trophy",
+    "ต้องการ: Spy ตอนซ้อม 1 รอบตั้งแต่เริ่มจนจบ + ซอร์ส HeavyBagClient, GymClient, TrainingRules · ระหว่างรอ: ใช้แท็บ Replay / Macro ยิงซ้ำ Workout/Training",
     { "Workout", "Training" })
-pending(T.train, "Career / Coach / Staff", "briefcase",
-    "CareerRemotes.Call เป็น RemoteFunction ยังไม่รู้ชื่อคำสั่งที่ส่งเข้าไป ต้องการ: log ตอนกดเมนู Career + ซอร์ส Career, Coach, Staff",
+pending(T.auto, "Career / Coach / Staff", "briefcase",
+    "CareerRemotes.Call เป็น RemoteFunction ต้องการ: Spy ตอนกดเมนู Career แต่ละปุ่ม (args + ค่าตอบกลับ) + ซอร์ส Career, Coach, Staff",
     { "CareerRemotes", "Call" })
-pending(T.train, "เป้า / กระสอบ / ยิม", "activity",
-    "ยังไม่มีข้อมูล HeavyBagClient, GymClient ต้องการ: ซอร์สสองตัวนี้ + log ตอนต่อยกระสอบ",
-    {})
-
-pending(T.match, "เข้าแมตช์ / ยอมแพ้ / โหวต", "navigation",
-    "ยังไม่มี log ของ Match.Request, Bout.Vote, Bout.Skip ต้องการ: log ตอนเริ่ม/จบแมตช์ + ซอร์ส BoutClient, Referee, MatchConfig",
-    { "Match", "Bout" })
-pending(T.match, "บอท / AIStyle", "shield-alert",
-    "ยังไม่มี log ของ Bout.Bot, Remotes.AIStyle ต้องการ: log ตอนเริ่มสปาร์กับบอท + ซอร์ส Sparring",
-    { "Bot", "AIStyle", "AIStruck" })
-pending(T.match, "Ranked / League", "trophy",
-    "ยังไม่มี log ของ Ranked, LeagueRemote, LeagueCall ต้องการ: log ตอนเปิดหน้า Ranked/League + ซอร์ส Ranked, League",
-    { "League", "Record" })
-
-pending(T.shop, "แลกโค้ด", "shopping-bag",
-    "ยังไม่รู้ remote ที่ใช้แลกโค้ดและรูปแบบ args (ในไฟล์ spy ไม่มี) แต่รายชื่อโค้ดอยู่ในโมดูล Combat.Codes แลกมือ 1 โค้ดแล้วใช้แท็บ Replay พร้อม \"แทนที่สตริง\" เปลี่ยนเป็นโค้ดอื่นได้",
-    { "Codes" })
-pending(T.shop, "สปิน Perk / ร้านค้า / Pass", "sparkles",
-    "Perks.Request, Store.Request, Pass.Request เป็น RemoteFunction ยังไม่เห็นชื่อคำสั่ง ต้องการ: log ตอนสปิน/เปิดร้าน/รับรางวัล Pass + ซอร์ส PerkRolls, StoreConfig, PassConfig",
-    { "Perks", "Store", "Pass", "ShopRemotes", "Claim" })
-pending(T.shop, "รับรางวัล Playtime / Daily", "trophy",
-    "มี PlaytimeRemotes.Claim แต่ยังไม่เห็น args ต้องการ: log ตอนกดรับ 1 ครั้ง",
-    { "Claim", "Earned" })
+pending(T.auto, "แลกโค้ด / รับรางวัล Playtime / Pass", "shopping-bag",
+    "ต้องการ: Spy ตอนแลกโค้ด 1 โค้ด, กดรับ Playtime 1 ครั้ง, รับรางวัล Pass 1 ครั้ง · รายชื่อโค้ดอ่านได้จากโมดูล Combat.Codes (แท็บ Dump) · ระหว่างรอ: Replay + \"แทนที่สตริง\" เปลี่ยนโค้ด",
+    { "Codes", "Claim", "Earned", "Pass" })
 
 local secNoInfo = T.fight:Section({ Name = "อ่านก่อน", Side = "Right", Icon = "shield-alert" })
 secNoInfo:Paragraph({
