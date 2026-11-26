@@ -447,7 +447,7 @@ local function isCode(d) local c = d.ClassName return c == "LocalScript" or c ==
 local function collect(scope)
     local roots = {}
     local idx = table.find(SCOPES, scope) or 1
-    if idx == 1 then roots = { player:FindFirstChild("PlayerScripts"), game:GetService("StarterPlayer") }
+    if idx == 1 then roots = { player:FindFirstChild("PlayerScripts") or game:GetService("StarterPlayer") }
     elseif idx == 2 then roots = { RS, game:GetService("ReplicatedFirst") }
     elseif idx == 3 then roots = { player:FindFirstChildOfClass("PlayerGui"), player:FindFirstChildOfClass("Backpack"), player.Character }
     elseif idx == 4 then roots = { workspace }
