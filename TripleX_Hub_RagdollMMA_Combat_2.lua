@@ -1,6 +1,13 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v10)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v11)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v11: จากผลเทส + Spy.txt 2026-11-27 (แพ้ ROHAN / หัวเราเหลือ 67% ใน ~7 วิ / สตามินา)
+        - สตามินาคุมที่ server: HUD ขึ้น 100% (ล็อกฝั่ง client) แต่แถบของเกมลดจริง · ไม่มี remote ไหนส่งค่าสตามินา → ทำไม่จำกัดตรง ๆ ไม่ได้
+        - ตีโดนลำตัวครึ่งหนึ่งเพราะจุดเล็ง (ScreenPos) อยู่ระดับลำตัวตลอด → แก้ ScreenPos/Strike/Move ให้เป็นหัว (เฉพาะบอท)
+        - Strike speed เกมส่ง 8 (ขั้นต่ำ) แทบทุกครั้ง ทั้งที่ speed สูง = แรงกระแทก ~2 เท่า → ส่ง MaxImpactSpeed
+        - AIStruck = เครื่องเรารายงานว่าบอทตีโดนเรา → สวิตช์ "กันโดนบอท" (ทดลอง ปิดไว้ก่อน)
+        - hook รุ่น 2 แก้/ทิ้ง args ได้ · Spy ไม่บันทึก remote ที่สคริปต์เรายิงเอง (checkcaller) เช่น Block/Slip จึงไม่เห็นใน log
 
     v10: แก้ออโต้ต่อสู้ตามผลเทส (แพ้ — โดนแตะหัวจนน็อก / ฝั่งเราตีลำตัวเป็นหลัก) ยังไม่เคยรันในเกม
         - เน้นหัวศัตรู: เล็งหัวเป็นหลัก (สไลเดอร์ "เน้นหัว") ลำตัว/ขาใช้เฉพาะเศษที่เหลือ · ไม่หันไปตีลำตัวเองเมื่อเป้ากันสูงอีกแล้ว
@@ -651,16 +658,31 @@ local function spyAttachInbound()
 end
 
 -- ขาออก: hook __namecall ครั้งเดียวต่อเซสชัน (re-execute แค่เปลี่ยนฟังก์ชันปลายทาง)
+-- v11: hook รุ่น 2 = บันทึก + ปรับ args ได้ (env.__TripleXCG_mod คืน "drop" = ไม่ส่ง / "replace", args ใหม่ = ส่งค่าที่แก้)
+--      ถ้ารันสคริปต์เวอร์ชันเก่าในเซสชันนี้มาก่อน hook รุ่น 1 ยังอยู่ → ปิดตัวบันทึกของรุ่น 1 (__TripleXCG_out = nil) กัน log ซ้ำ
 local hookAvailable = typeof(hookmetamethod) == "function" and typeof(getnamecallmethod) == "function"
-env.__TripleXCG_out = function(remote, args, rets) pcall(recordOut, remote, args) spyLog("->", remote, args, rets) end
-if hookAvailable and not env.__TripleXCG_hooked then
+env.__TripleXCG_out = nil
+env.__TripleXCG_out2 = function(remote, args, rets) pcall(recordOut, remote, args) spyLog("->", remote, args, rets) end
+if hookAvailable and not env.__TripleXCG_hooked2 then
     local ok = pcall(function()
         local old
         old = hookmetamethod(game, "__namecall", wrapC(function(self, ...)
             local m = getnamecallmethod()
             if (m == "FireServer" or m == "InvokeServer") and typeof(self) == "Instance"
                 and not (typeof(checkcaller) == "function" and checkcaller()) then
-                local f = env.__TripleXCG_out
+                local f = env.__TripleXCG_out2
+                local mod = env.__TripleXCG_mod
+                if mod and m == "FireServer" then
+                    local okm, act, nargs = pcall(mod, self, table.pack(...))
+                    if okm and act == "drop" then
+                        if f then pcall(f, self, table.pack("[ทิ้ง ไม่ส่ง]", ...)) end
+                        return nil
+                    elseif okm and act == "replace" and type(nargs) == "table" then
+                        if f then pcall(f, self, nargs) end
+                        if typeof(setnamecallmethod) == "function" then pcall(setnamecallmethod, m) end
+                        return old(self, table.unpack(nargs, 1, nargs.n))
+                    end
+                end
                 if f then
                     if m == "FireServer" then
                         pcall(f, self, table.pack(...))
@@ -676,7 +698,7 @@ if hookAvailable and not env.__TripleXCG_hooked then
             return old(self, ...)
         end))
     end)
-    if ok then env.__TripleXCG_hooked = true end
+    if ok then env.__TripleXCG_hooked2 = true env.__TripleXCG_hooked = true end
 end
 
 local function spyText(n)
@@ -1393,7 +1415,7 @@ local T = {
 local placeOk = game.PlaceId == EXPECT_PLACE
 local cardPlace = T.overview:Card({ Title = "เกม", Value = placeOk and "ตรงกับ Combat" or "PlaceId ไม่ตรง", Description = "คาดหวัง " .. EXPECT_PLACE .. " / ตอนนี้ " .. game.PlaceId, Accent = placeOk and "Green" or "None", Icon = "shield-alert" })
 local cardSpy = T.overview:Card({ Title = "Remote Spy", Value = "ปิด", Description = "บรรทัดใน buffer / remote ที่ดักอยู่", Accent = "None", Icon = "activity" })
-local cardHook = T.overview:Card({ Title = "ดักขาออก (FireServer/InvokeServer)", Value = hookAvailable and (env.__TripleXCG_hooked and "พร้อม" or "hook ล้มเหลว") or "executor ไม่รองรับ", Description = "ต้องมี hookmetamethod + getnamecallmethod", Accent = (hookAvailable and env.__TripleXCG_hooked) and "Green" or "None", Icon = "zap" })
+local cardHook = T.overview:Card({ Title = "ดักขาออก (FireServer/InvokeServer)", Value = hookAvailable and (env.__TripleXCG_hooked2 and "พร้อม" or "hook ล้มเหลว") or "executor ไม่รองรับ", Description = "ต้องมี hookmetamethod + getnamecallmethod", Accent = (hookAvailable and env.__TripleXCG_hooked2) and "Green" or "None", Icon = "zap" })
 local cardDec = T.overview:Card({ Title = "Dump ซอร์ส (decompile)", Value = CAP.decompile and "พร้อม" or "ไม่มี decompile", Description = CAP.decompile and "ได้ซอร์สจาก decompile" or "จะได้แค่โครงโมดูล (key + ชื่อฟังก์ชัน + ค่าคงที่)", Accent = CAP.decompile and "Green" or "None", Icon = "code" })
 local cardFile = T.overview:Card({ Title = "ไฟล์ล่าสุด", Value = "-", Description = "โฟลเดอร์ " .. FOLDER, Icon = "save" })
 
@@ -1651,6 +1673,11 @@ cb = {
     holdGuard = true,      -- เป้ากันสูงแน่น: ไม่ยิงท่าใส่การ์ด รอการ์ดเปิด/เขาดึงท่ากลับ แหย่หมัดเร็วเป็นระยะ
     pokeEvery = 1.2,       -- แหย่หมัดเร็วทุกกี่วินาที (ตอนเป้ากันสูงแน่น)
     dangerHead = 0.5,      -- หัวเราต่ำกว่าสัดส่วนนี้ = โหมดระวัง (กันก่อนเสมอ ไม่แลก ไม่คอมโบ)
+    -- v11: แก้ args ขาออกผ่าน hook (เฉพาะเป้าที่เป็นบอท ไม่ใช่ผู้เล่น) จาก Spy.txt 2026-11-27
+    remHead = true,        -- Strike/Move ที่เกมคิดว่าโดนลำตัว/แขน (การ์ด) → เปลี่ยนเป็น "Head" + จุดโดน = หัว · ScreenPos (จุดเล็ง) = หัวเป้า
+    remPower = true,       -- Strike: speed (แรงกระแทก) = MaxImpactSpeed ของเกม, quality ≥ remQuality
+    remQuality = 0.99,     -- log: quality สูงสุดที่เกมส่งเอง 0.996
+    noBotHit = false,      -- ไม่ส่ง AIStruck (client ของเรารายงานว่าบอทตีโดนเรา) · ทดลอง
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
     slipMinWindup = 0.1,   -- ถ้าเหลือเวลาน้อยกว่านี้ ไม่ทันหลบ → กันแทน
@@ -1668,6 +1695,7 @@ local AF = {
     threat = nil, counter = nil, counterBias = nil, learn = {}, pending = {}, out = nil, missStreak = 0, landed = 0,
     resting = false, clinching = false, catching = false, sig = nil, sigAt = 0, lastCatch = 0, lastGrab = 0, lastShove = 0, lastGround = 0, mods = nil, catalog = nil, lastDef = "-",
     -- v10: บันทึกการป้องกัน (kind/วิธี/ผล) + คะแนนวิธีป้องกันต่อชนิดท่า + ค่า Head ของเรารอบก่อน
+    tgt = nil, wantHead = true, modCount = { head = 0, power = 0, drop = 0, aim = 0 },
     defLog = {}, defScore = {}, headLast = nil, headDrops = 0, hurtAt = 0, tgtHead = nil, danger = false, lastPoke = 0, comboHint = 0,
 }
 -- ฟังก์ชันใหม่ของ v6 เก็บในตาราง X (กันชนขีดจำกัด local ของฟังก์ชัน)
@@ -2875,6 +2903,7 @@ function X.execute(C, pick, tgt, part, root)
             height = "body"
         end
     end
+    AF.wantHead = pick.kind ~= "teep" and pick.kind ~= "knee" and (height == nil or height == "high")
     if height == "low" then
         aim = X.legPart(tgt, root) or tgt:FindFirstChild("LowerTorso") or part
     elseif height == "body" then
@@ -3101,6 +3130,7 @@ local function fightStep()
     local part = tgt:FindFirstChild(partName) or tgt:FindFirstChild("HumanoidRootPart")
     if not (part and part:IsA("BasePart") and validVec(part.Position)) then cb.status = "ไม่พบ " .. partName .. " บนเป้า" X.setMove(nil) return end
     AF.tgtHead = X.headFrac(tgt)
+    AF.tgt = tgt
 
     if cb.autoFightMode and not AF.fmSent then
         AF.fmSent = true
@@ -3127,6 +3157,7 @@ local function fightStep()
     local head = ("เป้า %s | ห่างราก %.1f | ย่าน: %s | สตามินา %s | เป้า: %s หัว%.0f ตัว%.0f ขา%.0f%s | หัวเรา %s%s"):format(tgt.Name, rootDist, band,
         sf and ("%.0f%%"):format(sf * 100) or "?", gs.guardTxt, gs.head * 100, gs.body * 100, gs.legs * 100, gs.rocked and " มึน" or "",
         myHf and ("%.0f%%"):format(myHf * 100) or "?", AF.danger and " ⚠ระวัง" or "")
+        .. ("\nแก้ remote: เข้าหัว %d | แรง %d | เล็ง %d | ทิ้ง AIStruck %d"):format(AF.modCount.head, AF.modCount.power, AF.modCount.aim, AF.modCount.drop)
     AF.report = head .. "\n" .. rowsText(rows)
 
     -- จังหวะเค้าเตอร์ / ท่าของเป้าที่กำลังมา
@@ -3281,6 +3312,78 @@ function combatShutdown()
     cb.blockOn, cb.strikeOn = false, false
     X.setMove(nil)
     if cb.blocking then fireBlock(false) end
+end
+
+-- ----- v11: แก้ args ขาออก (เรียกจาก hook __namecall) เฉพาะเป้าที่เป็นบอท -----
+-- ที่มา (Spy.txt 2026-11-27):
+--   Strike(ท่า, เป้า, ชิ้นส่วน, speed, จุดโดน, quality, เวลา): speed ส่ง 8 (ขั้นต่ำ) 76/99 ครั้ง · speed สูง = ค่าแรงใน HitFx ~2 เท่า
+--     ชิ้นส่วนที่เกมส่ง: Head 42 / UpperTorso 44 / แขน 6 (= โดนการ์ด HitFx arg5 true)
+--   ScreenPos (URE)(จุดเล็ง, เวลา): Y 2.9-5.5 ขณะหัวเป้าอยู่ Y ~6.6-7.4 → จุดเล็งอยู่ระดับลำตัวตลอด
+--   AIStruck(บอท, ท่า, ชิ้นส่วน, 8, จุด, quality) ส่งจาก FighterAnimator ของเรา = client เรารายงานว่าบอทตีโดนเรา
+function X.isBot(m)
+    if typeof(m) ~= "Instance" or not m:IsA("Model") then return false end
+    if Players:GetPlayerFromCharacter(m) then return false end
+    return m:FindFirstChildOfClass("Humanoid") ~= nil or m:FindFirstChild("HumanoidRootPart") ~= nil
+end
+
+X.GUARD_PART = { UpperTorso = true, LowerTorso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
+    RightUpperArm = true, RightLowerArm = true, RightHand = true }
+
+function X.modOut(remote, a)
+    local n = remote.Name
+    if n == "AIStruck" then
+        if cb.noBotHit and X.isBot(a[1]) then AF.modCount.drop += 1 return "drop" end
+        return nil
+    end
+    local wantHead = cb.remHead and (AF.wantHead or not cb.strikeOn)
+    if n == "ScreenPos" then
+        local t = AF.tgt
+        if wantHead and typeof(a[1]) == "Vector3" and t and t.Parent and X.isBot(t) then
+            local h, r = t:FindFirstChild("Head"), myRoot()
+            if h and r and (h.Position - r.Position).Magnitude < 15 then
+                a[1] = h.Position
+                AF.modCount.aim += 1
+                return "replace", a
+            end
+        end
+        return nil
+    end
+    if n == "Strike" then
+        local tgt = a[2]
+        if not X.isBot(tgt) then return nil end
+        local changed = false
+        local h = tgt:FindFirstChild("Head")
+        if wantHead and h and X.GUARD_PART[a[3]] then
+            a[3], a[5] = "Head", h.Position
+            AF.modCount.head += 1
+            changed = true
+        end
+        if cb.remPower then
+            local hi = cb.clampSpeed and cb.clampSpeed(1e4) or nil
+            if type(hi) == "number" and hi < 1e4 and type(a[4]) == "number" and a[4] < hi then a[4] = hi changed = true end
+            if type(a[6]) == "number" and a[6] < cb.remQuality then a[6] = cb.remQuality changed = true end
+            if changed then AF.modCount.power += 1 end
+        end
+        return changed and "replace" or nil, a
+    end
+    if n == "Move" then
+        local p = a[3]
+        if wantHead and typeof(p) == "Instance" and p:IsA("BasePart") and X.GUARD_PART[p.Name] and X.isBot(p.Parent) then
+            local h = p.Parent:FindFirstChild("Head")
+            if h then
+                a[3] = h
+                if typeof(a[2]) == "Vector3" then a[2] = h.Position end
+                return "replace", a
+            end
+        end
+    end
+    return nil
+end
+env.__TripleXCG_mod = function(remote, a)
+    if not alive then return nil end
+    local par = remote.Parent
+    if not (par and par.Name == "Remotes" and par.Parent and par.Parent.Name == "Combat") then return nil end
+    return X.modOut(remote, a)
 end
 
 task.spawn(function()
@@ -3556,12 +3659,17 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-face", Name = "หันกล้องเข้าเป้า", Default = true, Callback = function(v) cb.face = v == true end })
     a:Toggle({ Id = "af-stam", Name = "ประหยัดสตามินา (ไม่ออกท่าที่สตามินาไม่พอ)", Default = true, Callback = function(v) cb.saveStamina = v == true end })
     a:Toggle({ Id = "af-rest", Name = "สตามินาต่ำ → ถอยพักจนฟื้น (สวนอย่างเดียว)", Default = true, Callback = function(v) cb.restOn = v == true end })
-    a:Toggle({ Id = "af-stamlock", Name = "ล็อกสตามินาฝั่ง client (ทดลอง)", Description = "ตั้ง Attribute Stamina = เต็มทุกเฟรม เฉพาะในเครื่องเรา ค่าจริงอยู่ที่ server ถ้า server เช็คเองท่าจะยังไม่ออกตอนหมดแรง", Default = false, Callback = function(v) cb.stamLock = v == true end })
+    a:Toggle({ Id = "af-stamlock", Name = "ล็อกสตามินาฝั่ง client (ไม่ได้ผล)", Description = "ผลเทส 2026-11-27: HUD ขึ้น 100% แต่แถบความทนทานของเกมลดจริง = server คุมสตามินา · เปิดแล้ว AI จะเลิกประหยัดสตามินา (เสียเปรียบ) ไม่แนะนำ", Default = false, Callback = function(v) cb.stamLock = v == true end })
     a:Toggle({ Id = "af-fm", Name = "เข้า FightMode ตอนเริ่ม", Default = true, Callback = function(v) cb.autoFightMode = v == true end })
     a:Toggle({ Id = "af-lock", Name = "กด T ล็อกเป้า (ยังไม่ทราบว่า T สลับหรือล็อกซ้ำ)", Default = false, Callback = function(v) cb.autoLock = v == true end })
     a:Toggle({ Id = "af-players", Name = "ตีผู้เล่น", Default = true, Callback = function(v) cb.players = v == true end })
     a:Toggle({ Id = "af-bots", Name = "ตีบอท/คู่ซ้อม (AIFighters, BoutBots, CareerTraining, ComparisonDummies)", Default = true, Callback = function(v) cb.bots = v == true end })
     a:Toggle({ Id = "af-hud", Name = "แสดงสถานะ + ตารางระยะบนจอ", Default = true, Callback = function(v) cb.hud = v == true setHud(cb.hud) end })
+
+    local r = S("แก้ค่า remote · เฉพาะบอท (ทดลอง v11)", "Left")
+    r:Toggle({ Id = "rm-head", Name = "บังคับเข้าหัว", Description = "Strike/Move ที่โดนลำตัว/แขน (การ์ด) → ส่งเป็นหัว · จุดเล็ง (ScreenPos) = หัวเป้า (log: จุดเล็งอยู่ระดับลำตัวตลอด)", Default = true, Callback = function(v) cb.remHead = v == true end })
+    r:Toggle({ Id = "rm-power", Name = "แรงกระแทกสูงสุด", Description = "Strike speed = MaxImpactSpeed ของเกม (log: เกมส่ง 8 = ขั้นต่ำ เกือบทุกครั้ง) · quality ≥ 0.99", Default = true, Callback = function(v) cb.remPower = v == true end })
+    r:Toggle({ Id = "rm-nobothit", Name = "กันโดนบอท (ไม่ส่ง AIStruck)", Description = "เครื่องเราเป็นคนรายงานว่าบอทตีโดน ถ้า server เชื่อค่านี้อย่างเดียว บอทจะตีไม่เข้า (ไม่เสียหัว/สตามินาจากการโดน)", Default = false, Callback = function(v) cb.noBotHit = v == true end })
 
     local b = S("ปรับค่า AI (uncalibrated)", "Right")
     b:Slider({ Id = "af-push", Name = "ความเร็ววิธีเดิน push (stud/s)", Min = 4, Max = 20, Step = 1, Default = 10, Callback = function(v) cb.pushSpeed = tonumber(v) or 10 end })
@@ -4296,6 +4404,8 @@ local function unload()
     srcOpt.running = false
     pcall(combatShutdown)
     env.__TripleXCG_out = nil
+    env.__TripleXCG_out2 = nil
+    env.__TripleXCG_mod = nil
     afk.on = false
     pcall(fxRestore)
     pcall(postApply, false)
@@ -4344,7 +4454,7 @@ task.spawn(function()
         end
         pcall(function()
             liveP:SetContent(("Spy: %s | บันทึกรวม %d | ขาออก: %s\nFX ที่ปิดไว้: %d | Anti-AFK: %s\nไฟล์ล่าสุด: %s"):format(
-                spy.on and "เปิด" or "ปิด", spy.total, (hookAvailable and env.__TripleXCG_hooked) and "ได้" or "ไม่ได้",
+                spy.on and "เปิด" or "ปิด", spy.total, (hookAvailable and env.__TripleXCG_hooked2) and "ได้" or "ไม่ได้",
                 fx.count, afk.on and "เปิด" or "ปิด", lastFile))
         end)
         task.wait(0.8)
