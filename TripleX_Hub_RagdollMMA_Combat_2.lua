@@ -1,6 +1,11 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v11)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v12)
     UI = AstraUI ตัวเดียวกับ TripleX_29 / Hub Ragdoll MMA เดิม
+
+    v12: AI แม่น/แรง/กันถูกจังหวะ ใช้ได้กับทุกเป้า (ไม่แก้ค่า remote)
+        - เงยกล้องเล็งหัวจริง (จุดเล็งของเกมเคยอยู่ระดับลำตัว) · ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) ชิดเกินถอยหาระยะ
+        - กันด้วยปุ่มบล็อกจริงของเกม (สถานะกันในเครื่องทันที) · อ่านจังหวะศัตรู: ท่าเราจะถึงช้ากว่าท่าถัดไปของเขา → ท่าเร็วกว่า/ยกการ์ดรอสวน
+        - การแก้ค่า remote (เข้าหัว/แรงกระแทก) ยังจำกัดที่บอท + ผู้เล่นในรายชื่อ
 
     v11: จากผลเทส + Spy.txt 2026-11-27 (แพ้ ROHAN / หัวเราเหลือ 67% ใน ~7 วิ / สตามินา)
         - สตามินาคุมที่ server: HUD ขึ้น 100% (ล็อกฝั่ง client) แต่แถบของเกมลดจริง · ไม่มี remote ไหนส่งค่าสตามินา → ทำไม่จำกัดตรง ๆ ไม่ได้
@@ -1678,6 +1683,11 @@ cb = {
     remPower = true,       -- Strike: speed (แรงกระแทก) = MaxImpactSpeed ของเกม, quality ≥ remQuality
     remQuality = 0.99,     -- log: quality สูงสุดที่เกมส่งเอง 0.996
     noBotHit = false,      -- ไม่ส่ง AIStruck (client ของเรารายงานว่าบอทตีโดนเรา) · ทดลอง
+    -- v12: ใช้ได้กับทุกเป้า (ไม่แก้ค่า remote)
+    aimPitch = true,       -- เงยกล้องเล็งชิ้นส่วนเป้าจริง (log: จุดเล็งอยู่ระดับลำตัวเพราะกล้องไม่เงย)
+    blockKey = true,       -- กันด้วยปุ่มบล็อกจริงของเกม (เกมตั้งสถานะกันในเครื่องเราทันที) สำรองด้วย remote
+    rhythmOn = true,       -- จำจังหวะการออกท่าของศัตรู → ไม่เริ่มท่าช้าที่จะโดนตัดกลางทาง ยกการ์ดรอแทน
+    sweetOn = true,        -- ออกท่าที่ระยะปลายแขน/ขา (แรงสุด) · ประชิดเกินสำหรับหมัดตรง/เตะ = ไม่ออก ถอยหรือใช้ฮุก/อัปเปอร์/เข่า
     remPlayers = {},       -- v11.1: ผู้เล่นที่ให้แก้ remote ด้วย (ชื่อ/ชื่อแสดง ตัวพิมพ์เล็ก) เช่น เพื่อนที่ซ้อมด้วย
     defMode = DEF_SMART,
     slipLead = 0.08,       -- หลบก่อนท่าถึงกี่วินาที
@@ -1696,6 +1706,7 @@ local AF = {
     threat = nil, counter = nil, counterBias = nil, learn = {}, pending = {}, out = nil, missStreak = 0, landed = 0,
     resting = false, clinching = false, catching = false, sig = nil, sigAt = 0, lastCatch = 0, lastGrab = 0, lastShove = 0, lastGround = 0, mods = nil, catalog = nil, lastDef = "-",
     -- v10: บันทึกการป้องกัน (kind/วิธี/ผล) + คะแนนวิธีป้องกันต่อชนิดท่า + ค่า Head ของเรารอบก่อน
+    eAtk = nil, eLastT = nil, eGap = nil, blockKeyDown = nil,
     tgt = nil, wantHead = true, modCount = { head = 0, power = 0, drop = 0, aim = 0 },
     defLog = {}, defScore = {}, headLast = nil, headDrops = 0, hurtAt = 0, tgtHead = nil, danger = false, lastPoke = 0, comboHint = 0,
 }
@@ -2076,6 +2087,14 @@ end
 function fireBlock(down, low)
     if not CR.Block then return end
     low = down and low == true or false
+    -- v12: กดปุ่มบล็อกจริงก่อน (ตัวเกมตั้งสถานะกันในเครื่องเราทันที + ยิง remote เอง)
+    -- log: การโดนของบอทตัดสินในเครื่องเรา (FighterAnimator → AIStruck) ยิงแค่ remote สถานะกันในเครื่องอาจมาช้า
+    if X.blockKey and X.blockKey(down, low) then
+        cb.sent.block += 1
+        cb.blocking = down
+        cb.blockingLow = low
+        return
+    end
     local ok = pcall(function() CR.Block:FireServer(down, low, workspace:GetServerTimeNow(), nil) end)
     if ok then
         cb.sent.block += 1
@@ -2185,6 +2204,14 @@ local function onIncomingMove(attacker, moveName, aimPos, part)
     L.n += 1
     AF.pending[#AF.pending + 1] = { name = key, attacker = attacker, t = now }
     if #AF.pending > 12 then table.remove(AF.pending, 1) end
+    -- v12: จังหวะของศัตรู = ช่วงห่างเฉลี่ยระหว่างท่า (เฉลี่ยถ่วง ใหม่ 30%) ใช้คาดว่าท่าถัดไปจะมาเมื่อไร
+    if AF.eAtk == attacker and AF.eLastT then
+        local g = now - AF.eLastT
+        if g > 0.15 and g < 4 then AF.eGap = AF.eGap and (AF.eGap * 0.7 + g * 0.3) or g end
+    elseif AF.eAtk ~= attacker then
+        AF.eGap = nil
+    end
+    AF.eAtk, AF.eLastT = attacker, now
     AF.threat = { attacker = attacker, name = key, kind = kind, t = now, hitAt = now + windup, endAt = now + windup + active }
     -- เค้าเตอร์: ช่วงที่ศัตรูกำลังดึงท่ากลับ (Recover) คือช่องโหว่
     if cb.counterOn then
@@ -2357,10 +2384,10 @@ local function doInput(spec)
 end
 
 -- กดค้าง/ปล่อย (ใช้กับปุ่มตัวปรับ เช่น สูง/ต่ำ)
-function X.holdSpec(spec, down)
+function X.holdSpec(spec, down, id)
     local code = spec.m == 1 and Enum.UserInputType.MouseButton1 or spec.m == 2 and Enum.UserInputType.MouseButton2 or spec.k
     local t = IN.touch()
-    if t and code then return pcall(down and t.hold or t.let, code, "txmod") end
+    if t and code then return pcall(down and t.hold or t.let, code, id or "txmod") end
     if spec.k and X.VIM then
         return pcall(function() X.VIM:SendKeyEvent(down, spec.k, false, game) end)
     end
@@ -2369,7 +2396,27 @@ function X.holdSpec(spec, down)
 end
 
 -- ปุ่มของท่าจาก CombatConfig.Keys (ปุ่มดีฟอลต์ของเกม ถ้าผู้เล่นตั้งปุ่มใหม่ในเกม ต้องแก้ให้ตรงเอง)
-local function inputSpecFor(C, action)
+local inputSpecFor
+-- กด/ปล่อยปุ่มบล็อกของเกม (CombatConfig.Keys.Block) · กันต่ำยังใช้ remote (ยังไม่รู้ปุ่ม "ต่ำ" ที่แน่นอน)
+function X.blockKey(down, low)
+    if down and (low or not cb.blockKey) then
+        if AF.blockKeyDown then X.holdSpec(AF.blockKeyDown, false, "txblock") AF.blockKeyDown = nil end
+        return false
+    end
+    if not down then
+        if AF.blockKeyDown then X.holdSpec(AF.blockKeyDown, false, "txblock") AF.blockKeyDown = nil return true end
+        return false
+    end
+    if AF.blockKeyDown then return true end
+    local C = AF.data
+    local spec = C and inputSpecFor and inputSpecFor(C, "Block")
+    if not (spec and canInput(spec)) then return false end
+    local ok, res = X.holdSpec(spec, true, "txblock")
+    if ok and res ~= false then AF.blockKeyDown = spec return true end
+    return false
+end
+
+function inputSpecFor(C, action)
     local list = type(C.Keys) == "table" and C.Keys[action]
     if type(list) ~= "table" then return nil end
     for _, k in ipairs(list) do
@@ -2422,6 +2469,7 @@ function X.tryCatch(C, windup, active, name)
 end
 
 local function faceTo(pos, pitch)
+    if pitch == nil then pitch = cb.aimPitch end
     local cam = workspace.CurrentCamera
     if not cam then return end
     local p = cam.CFrame.Position
@@ -2701,6 +2749,7 @@ function X.choose(rows, prefer, fast, sf)
         if r.M.FreeRepeats then cost = cost * 0.6 end -- Jab: FreeRepeats = 2
         local w = (r.M.Damage or r.M.KO or 0.5) / cost
         if r.M.Signature then w = w * 1.5 end
+        if r.sweet then w = w * 1.5 end -- v12: ระยะปลายท่า = แรงสุด
         -- v10: หัวเป้าเริ่มบาดเจ็บ → เอาท่าที่น็อกแรงก่อน
         if AF.tgtHead and AF.tgtHead < 0.7 and type(r.M.KO) == "number" then w = w * (1 + r.M.KO) end
         if sf and sf < 0.5 then w = w / cost end -- สตามินาน้อย: เน้นท่าประหยัด
@@ -2765,6 +2814,13 @@ local function planAttack(C, me, tgt, part)
                 local row = { name = name, M = M, est = est, reach = reach, cap = cap, d = d, gap = gap, how = how, spec = spec, stamOk = stamOk,
                     kind = kind, arm = M.Arm ~= nil, knee = kind == "knee" }
                 row.ok = gap <= cb.lungeShare * cap and how ~= nil and stamOk
+                -- v12: แรงกระแทก (speed ใน Strike) มาจากความเร็วแขน/ขาตอนสัมผัส → ถึงตอนเหยียดสุดแรงสุด
+                -- ประชิดเกินสำหรับหมัดตรง/เตะ/ถีบ/โอเวอร์แฮนด์ = ท่าถูกอัดก่อนเหยียด (log: speed 8 ขั้นต่ำ) → ไม่ออก
+                if cb.sweetOn then
+                    local long = kind == "straight" or kind == "kick" or kind == "teep" or kind == "overhand"
+                    if long and gap < -0.45 * reach then row.ok, row.jam = false, true end
+                    row.sweet = gap >= -0.25 * reach and gap <= 0.35 * cap
+                end
                 rows[#rows + 1] = row
                 if row.arm and (not dMin or d < dMin) then dMin = d end
             else
@@ -2915,7 +2971,7 @@ function X.execute(C, pick, tgt, part, root)
     if pick.how == "input" then
         local mod = height and X.modSpec(C, height) or nil
         if mod then X.holdSpec(mod, true) task.wait(0.03) end
-        if cb.face then faceTo(aim.Position, height ~= nil and not mod) end
+        if cb.face then faceTo(aim.Position, cb.aimPitch or (height ~= nil and not mod)) end
         if cb.blocking then fireBlock(false) end
         local ok = X.press(pick.spec)
         if ok then cb.sent.input += 1 end
@@ -3274,7 +3330,14 @@ local function fightStep()
         for _, r in ipairs(rows) do
             if r.gap and r.how and (not need or r.gap < need) then need = r.gap end
         end
-        if cb.approach and (need == nil or need > 0) then
+        local jammed = false
+        for _, r in ipairs(rows) do if r.jam then jammed = true break end end
+        if jammed and cb.approach then
+            -- v12: ชิดเกินจนหมัดตรง/เตะไม่มีแรง และไม่มีท่าระยะสั้นให้ใช้ → ถอยครึ่งก้าวให้ได้ระยะปลายท่า
+            local away = (root.Position - part.Position) * Vector3.new(1, 0, 1)
+            if away.Magnitude > 0.1 then X.setMove(away.Unit, root.Position + away.Unit * 1.5, true) end
+            cb.status = "ชิดเกิน (ท่าไม่มีแรง) → ถอยหาระยะ | " .. head
+        elseif cb.approach and (need == nil or need > 0) then
             local dir = (part.Position - root.Position) * Vector3.new(1, 0, 1)
             if dir.Magnitude > 0.1 then X.setMove(dir.Unit, part.Position) end
             cb.status = ("ไกลไป (ขาดอีก %s stud) → เดินเข้า [%s] | %s"):format(need and ("%.1f"):format(need) or "?", MV.cur, head)
@@ -3284,6 +3347,27 @@ local function fightStep()
         end
         if cb.face then faceTo(part.Position) end
         return
+    end
+
+    -- v12: ควรออกท่าหรือกัน — ศัตรูมีจังหวะออกท่าสม่ำเสมอ ถ้าท่าเราจะถึงหลังท่าเขา = โดนตัดกลางทาง
+    -- → เปลี่ยนเป็นท่าเร็วที่ถึงก่อน หรือยกการ์ดรอ แล้วสวนตอนเขาดึงกลับ (เค้าเตอร์)
+    if cb.rhythmOn and not counterNow and not chain and os.clock() >= AF.nextAt and AF.eAtk == tgt and AF.eGap and AF.eLastT
+        and now - AF.eLastT < AF.eGap * 1.6 and not (gs.rocked or gs.broken) then
+        local nextAt = AF.eLastT + AF.eGap
+        local ping = X.ping()
+        local land = now + (pick.M.Windup or 0.2) + ping
+        if nextAt > now - 0.05 and nextAt < land + 0.05 then
+            local fast = X.choose(rows, nil, true, sf)
+            if fast and not AF.danger and now + (fast.M.Windup or 0.2) + ping + 0.05 < nextAt then
+                pick, band = fast, ("ชิงจังหวะ (เขาจะออกใน %.2fs)"):format(nextAt - now)
+            else
+                X.setMove(nil)
+                if X.defOn() and not cb.blocking then X.blockFor(math.clamp(nextAt - now + 0.25, 0.15, 0.6), "คาดจังหวะ " .. tostring(tgt.Name), "ก่อนท่ามา") end
+                if cb.face then faceTo(part.Position) end
+                cb.status = ("คาดว่าเขาจะออกท่าใน %.2fs → ยกการ์ดรอสวน | %s"):format(math.max(0, nextAt - now), head)
+                return
+            end
+        end
     end
 
     X.setMove(nil)
@@ -3654,6 +3738,10 @@ local function buildFightControls(S)
     a:Toggle({ Id = "af-safetrade", Name = "ไม่แลกหมัด (สวนเมื่อถึงก่อนจริงเท่านั้น)", Description = "ศัตรูออกหมัด: สวนทันทีเฉพาะเมื่อเตะเราถึงก่อน ไม่งั้นหลบ/กันก่อนแล้วสวนตอนเขาดึงกลับ", Default = true, Callback = function(v) cb.safeTrade = v == true end })
     a:Toggle({ Id = "af-hold", Name = "เป้ากันสูงแน่น → รอการ์ดเปิด (แหย่หมัดเป็นระยะ)", Default = true, Callback = function(v) cb.holdGuard = v == true end })
     a:Toggle({ Id = "af-predict", Name = "ทำนายตำแหน่งเป้าก่อนออกท่า", Default = true, Callback = function(v) cb.predictOn = v == true end })
+    a:Toggle({ Id = "af-aimpitch", Name = "เงยกล้องเล็งชิ้นส่วนเป้าจริง (หัว)", Description = "log: จุดเล็งของเกมอยู่ระดับลำตัวตลอดเพราะกล้องไม่เงย", Default = true, Callback = function(v) cb.aimPitch = v == true end })
+    a:Toggle({ Id = "af-blockkey", Name = "กันด้วยปุ่มบล็อกจริงของเกม", Description = "เกมตั้งสถานะกันในเครื่องทันที (สำรอง: ยิง remote Block แบบเดิม)", Default = true, Callback = function(v) cb.blockKey = v == true if not cb.blockKey and cb.blocking then fireBlock(false) end end })
+    a:Toggle({ Id = "af-rhythm", Name = "อ่านจังหวะศัตรู (ตีหรือกัน)", Description = "ท่าเราจะถึงหลังท่าถัดไปของเขา → ใช้ท่าเร็วกว่า หรือยกการ์ดรอสวน", Default = true, Callback = function(v) cb.rhythmOn = v == true end })
+    a:Toggle({ Id = "af-sweet", Name = "ออกท่าที่ระยะแรงสุด (ปลายแขน/ขา)", Description = "ชิดเกินสำหรับหมัดตรง/เตะ → ไม่ออก ถอยหาระยะหรือใช้ฮุก/อัปเปอร์/เข่า", Default = true, Callback = function(v) cb.sweetOn = v == true end })
     a:Toggle({ Id = "af-snap", Name = "ศัตรูออกหมัด → แตะก้านคอสวน", Default = true, Callback = function(v) cb.snapOn = v == true end })
     a:Toggle({ Id = "af-counter", Name = "เค้าเตอร์ช่วงศัตรูดึงท่ากลับ", Default = true, Callback = function(v) cb.counterOn = v == true end })
     a:Toggle({ Id = "af-beat", Name = "ชิงตีก่อนถ้าท่าเราเร็วกว่า", Default = true, Callback = function(v) cb.beatOn = v == true end })
