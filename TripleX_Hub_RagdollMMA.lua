@@ -1,7 +1,14 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v43)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v44)
     UI = MacUI (v35 สไตล์ Mac · ธีมไล่สีเลือกได้ · แท็บแยกตามระบบ) · AstraUI เป็นตัวสำรอง
 
+    v44: Spy 2 ไฟล์ (2026-11-27 · แรงค์ 1v1 แพ้ KO AXE KICK + ตีซ้ำบนพื้น) · ยังไม่เคยรันในเกมจริง
+         (1) ปุ่มย่อ/ขยาย/ปิด มุมขวาบน กลับเป็นแบบ Mac (จุดแดง/เหลือง/เขียวทึบ) · อย่างอื่นเหมือนเดิม
+         (2) ไม่ล็อก/ไม่ตี/ไม่แก้ remote เพื่อนทีมสีนวมเดียวกับเรา (X.sameSide: Corner เท่ากัน หรือสีชิ้น Glove ใกล้กัน + มีคนสีต่าง) · ไม่กัน T (ล็อกของเกม) ถ้าเพื่อนทีมอยู่ใกล้กว่าเป้า
+         (3) โฟลเดอร์แมตช์จริง (Spy): Arena8 ใช้ BlueId/RedId = UserId (BlueOn/RedOn ไม่มีตอนแข่ง) → X.myBout อ่าน RedId/BlueId ด้วย
+         (4) สาเหตุแพ้จาก log: อัปเปอร์คัตซ้าย/ขวาเป็นดาเมจ ~55% (การ์ดไม่กัน · 0 กันได้ จาก 61 โดน) และเราไม่ตอบสนองเลย (ไม่ยกการ์ด ไม่ Slip) เพราะ Slip ถูกปิดถาวรหลังพลาด 3 ครั้ง (slipTrusted)
+             → ลองหลบใหม่ทุก slipReprobe วินาที + บันทึกผลทุกครั้งลง Spy · ท่าล้ม AXE KICK → ล้ม → ถูกซ้ำ 3 ครั้งบนพื้น KO (ยังไม่มีทางกันตอน Down: ไม่รู้ว่าเกมให้กันได้ไหม)
+         (5) พื้น: ตัวสอดส่อง Attribute (poll ทุก 0.1 วิ แทน AttributeChanged ที่ไม่เคยบันทึก) · ข้อความคำสั่งบนจอ (PRESS/HOLD [ปุ่ม]) ลง Spy · กดปุ่มตามข้อความท่าล็อก (คอ/แขน/ขา) · ฝั่งบนมีสำรองจาก remote เหมือนฝั่งล่าง · "pushed" = จบสถานะพื้น
     v43: ผลเทส Spy.txt + วิดีโอ 2v2 (2026-11-27) · ยังไม่เคยรันในเกมจริง
          (1) ไม่เดิน/ไม่ตีก่อนเริ่มยก: เดิมประตู Phase ใช้ X.myBout() ที่จับแมตช์ด้วย BlueOn/RedOn == UserId เราเท่านั้น → 2v2 (เรา + เพื่อน vs 2 คน) หาแมตช์ไม่เจอ = ไม่มีประตูเลย (log: place 190.94 → ตำแหน่งขยับ ~+1.9 วิ · place 327.10 → ขยับ ~+1.1 วิ · ศัตรูออกท่าแรก +3.25 / +2.84 วิ)
              + ผ่านประตูเมื่อ Phase = Idle · ตอนนี้ประตูมี 3 สัญญาณ: MatchHold (ซอร์สเกม) · Phase (หาแมตช์จาก Attribute/ลูกของโฟลเดอร์ด้วย) · หน่วงหลัง Bout.Event "place" (startDelay) จนกว่าศัตรูออกท่า
@@ -1726,16 +1733,16 @@ do
         local crumb = text({ Text = "หลัก", TextSize = 11, TextColor3 = C.Sub, Size = UDim2.new(0, 220, 0, 14), Position = UDim2.fromOffset(52, 26), TextTruncate = Enum.TextTruncate.AtEnd, Parent = top })
 
         local lights = new("Frame", { Size = UDim2.fromOffset(60, 14), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), BackgroundTransparency = 1, Parent = top }, { list(Enum.FillDirection.Horizontal, 8) })
-        -- v42: ปุ่มหน้าต่างเป็นวงกลมกลวงขาวดำ (เดิมแดง/เหลือง/เขียวแบบ Mac) · แตะ/ชี้ = เติมขาว
+        -- v44: ปุ่มหน้าต่างกลับเป็นแบบ Mac (จุดแดง/เหลือง/เขียวทึบ) · ชี้/แตะ = จางลงเล็กน้อย
         local function light(col, order)
-            local b = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(13, 13), BackgroundColor3 = C.White, BackgroundTransparency = 1,
-                LayoutOrder = order, Parent = lights }, { corner(7), stroke(C.Sub, 0, 1.5) })
-            conn(b.MouseEnter, function() tween(b, 0.12, { BackgroundTransparency = 0 }) end)
-            conn(b.MouseLeave, function() tween(b, 0.2, { BackgroundTransparency = 1 }) end)
-            conn(b.Activated, function() b.BackgroundTransparency = 0 tween(b, 0.35, { BackgroundTransparency = 1 }) end)
+            local b = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(13, 13), BackgroundColor3 = col, BackgroundTransparency = 0,
+                LayoutOrder = order, Parent = lights }, { corner(7) })
+            conn(b.MouseEnter, function() tween(b, 0.12, { BackgroundTransparency = 0.25 }) end)
+            conn(b.MouseLeave, function() tween(b, 0.2, { BackgroundTransparency = 0 }) end)
+            conn(b.Activated, function() b.BackgroundTransparency = 0.55 tween(b, 0.35, { BackgroundTransparency = 0 }) end)
             return b
         end
-        local bRed, bYel, bGrn = light(C.Red, 1), light(C.Yellow, 2), light(C.Green, 3)
+        local bRed, bYel, bGrn = light(Color3.fromRGB(255, 95, 87), 1), light(Color3.fromRGB(254, 188, 46), 2), light(Color3.fromRGB(40, 200, 64), 3)
         local chip = new("Frame", { Name = "User", Size = UDim2.fromOffset(150, 32), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -86, 0.5, 0), BackgroundColor3 = C.Row, BackgroundTransparency = 0.3, Parent = top }, { corner(16), stroke(C.Stroke, 0.5) })
         local ava = new("ImageLabel", { Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(4, 4), BackgroundColor3 = C.Panel, Parent = chip }, { corner(12) })
         local lp = PLR.LocalPlayer
@@ -4492,6 +4499,10 @@ cb = {
     cancelOn = false,      -- v33: ตัดช่วงดึงท่ากลับเมื่อหมัดเข้า (ทดลอง)
     antiDown = false,      -- v33: กันล้ม (ดึงตัวกลับท่ายืน + ส่ง GetUp) · ผู้เล่นอื่นจะเห็นตัวสั่น
     clinchAdv = true,      -- v19: กอดขั้นสูง (backtake → reartake → lockstep · pummel) ผ่านปุ่มของเกม   -- v18: โดนกดบนพื้น → ดันจอยออกจากทิศที่ศัตรูกด
+    gloveTeam = true,      -- v44: ไม่ล็อก/ไม่ตีเพื่อนทีม (Corner เท่ากัน หรือสีนวมใกล้เรา · ต้องมีนักสู้ ≥ 3 คน)
+    gloveTol = 0.15,       -- v44: ผลรวมต่าง RGB (0-1) ที่ถือว่าสีนวมเดียวกัน · uncalibrated
+    groundPrompt = true,   -- v44: กดปุ่มตามข้อความ PRESS [ปุ่ม] ท่าล็อกบนจอเกมตอนอยู่บนพื้น (คอ/แขน/ขา)
+    slipReprobe = 12,      -- v44: Slip ถูกปิดหลังพลาด 3 ครั้ง → ลองใหม่ทุกกี่วินาที · uncalibrated
     startDelay = 3.0,      -- v43: หน่วงหลัง Bout.Event "place" (วินาที) · uncalibrated: Spy.txt 2 แมตช์ ศัตรูออกท่าแรก +2.84 / +3.25 วิหลัง place · ศัตรูออกท่า = ปลดทันที
     hitAll = true,         -- v43: Strike ส่วนไหนก็ได้ → ส่งดาเมจทุกชิ้นของเป้า (ปิด = พฤติกรรมเดิม: บังคับเข้าหัว)
     hitAllGap = 0.02,      -- v43: ช่วงห่างระหว่างชิ้น (วินาที) · 0 = เฟรมเดียว · uncalibrated: ไม่รู้ว่า server กันซ้ำถี่แค่ไหน
@@ -4956,6 +4967,11 @@ function X.myBout()
             if b == uid or r == uid then
                 return f, f:GetAttribute("Phase") or "Idle", (b == uid) and r or b
             end
+            -- v44: Spy 2026-11-27 โฟลเดอร์แมตช์จริง (Arena8) ใช้ BlueId/RedId = UserId · BlueOn/RedOn เป็น 0 ตอนว่างและไม่มีตอนแข่ง
+            local bi, ri = f:GetAttribute("BlueId"), f:GetAttribute("RedId")
+            if bi == uid or ri == uid then
+                return f, f:GetAttribute("Phase") or "Idle", (bi == uid) and ri or bi
+            end
             if not loose and X.boutHoldsMe(f) then loose = f end
         end
     end
@@ -5095,6 +5111,11 @@ function X.groundKey(key, down)
     local rf = cf and cf:FindFirstChild("Remotes")
     local g = rf and rf:FindFirstChild("Grapple")
     if not g then return false end
+    AF.gKeyLog = AF.gKeyLog or {}
+    if AF.gKeyLog[key] ~= (down == true) then -- Spy ไม่เห็น remote ที่สคริปต์ยิงเอง (checkcaller) → ลงบันทึกตอนเปลี่ยนสถานะ
+        AF.gKeyLog[key] = down == true
+        if X.gateNote then X.gateNote(("ground key %s %s"):format(key, down and "กด" or "ปล่อย")) end
+    end
     return pcall(function() g:FireServer("ground", key, down == true) end)
 end
 
@@ -5165,11 +5186,20 @@ function X.onGrapple(cmd, a, b, c, d)
     local me = player.Character
     if c == "over" or d == "leave" or d == "gone" then
         if AF.pinned and (a == me or b == me) then AF.pinned = nil X.groundRelease() end
+        if a == me or b == me then AF.topOf = nil end
         return
     end
     if typeof(a) == "Instance" and typeof(b) == "Instance" and me then
-        if b == me and a ~= me then AF.pinned = { top = a, t = os.clock(), pos = c }
-        elseif a == me then AF.pinned = nil X.groundRelease() end
+        -- v44: Spy 2026-11-27: Grapple("ground", ล่าง→ตัวสูงขึ้นทันที, ..., "pushed") = ผลักออกแล้วจบสถานะพื้น (ตำแหน่ง Y 4.6 → 5.8 ภายใน 1 วิ) · เดิมยังถือว่าถูกกดต่ออีก 25 วิ
+        if c == "pushed" then
+            if a == me or b == me then AF.pinned, AF.topOf = nil, nil X.groundRelease() end
+        elseif b == me and a ~= me then
+            AF.pinned = { top = a, t = os.clock(), pos = c }
+        elseif a == me then
+            AF.pinned = nil
+            X.groundRelease()
+            AF.topOf = { under = b, t = os.clock(), pos = c } -- v44: ฝั่งบนไม่มีสำรองจาก remote เหมือนฝั่งล่าง (ถ้า G.linked อ่านไม่ได้ = ไม่เคยรู้ว่าอยู่บน)
+        end
     end
 end
 
@@ -5227,7 +5257,84 @@ function X.groundLinks(me)
         local fresh = os.clock() - (AF.pinned.t or 0) < 25 or me:GetAttribute("GroundPos") ~= nil
         if typeof(top) == "Instance" and top.Parent and fresh then over = top else AF.pinned = nil end
     end
+    if not under and not over and AF.topOf then
+        local u = AF.topOf.under
+        local fresh = os.clock() - (AF.topOf.t or 0) < 25 or me:GetAttribute("GroundPos") ~= nil
+        if typeof(u) == "Instance" and u.Parent and fresh then under = u else AF.topOf = nil end
+    end
     return under, over
+end
+
+-- ===== v44: ข้อความคำสั่งบนจอของเกมตอนอยู่บนพื้น ("PRESS [SHIFT] REAR NAKED CHOKE" / "HOLD [S] ...") =====
+-- ซอร์สเกม (v22) ระบุข้อความโหมด Simple · ล็อกคอ/แขน/ขา อื่น ๆ ยังไม่เห็นชื่อจริง → อ่านจากจอแล้วกดปุ่มที่เกมบอก · ลงบันทึกทุกข้อความที่เห็นลง Spy
+X.PROMPT_SUB = { "CHOKE", "ARMBAR", "ARM BAR", "KIMURA", "AMERICANA", "TRIANGLE", "GUILLOTINE", "HEEL", "KNEEBAR", "KNEE BAR", "ANKLE", "LEG LOCK", "LEGLOCK",
+    "SUBMIT", "SUBMISSION", "NECK", "CRANK", "REVERSE", "SWEEP" }
+X.PROMPT_KEY = { SHIFT = "keyShift", S = "keyS", W = "keyW", D = "side", A = "side" }
+
+function X.guiShown(g)
+    local o = g
+    while o and o ~= game do
+        if o:IsA("GuiObject") and not o.Visible then return false end
+        if o:IsA("ScreenGui") and not o.Enabled then return false end
+        o = o.Parent
+    end
+    return true
+end
+
+function X.groundPrompts()
+    local G = AF.gPr
+    if not G then G = { at = 0, list = {}, sig = "" } AF.gPr = G end
+    local now = os.clock()
+    if now - G.at < 0.8 then return G.list end
+    G.at = now
+    local out = {}
+    local pg = player:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        local n = 0
+        for _, g in ipairs(pg:GetDescendants()) do
+            n += 1
+            if n > 4000 then break end
+            if g:IsA("TextLabel") or g:IsA("TextButton") then
+                local ok, txt = pcall(function()
+                    if g.TextTransparency > 0.9 or not X.guiShown(g) then return nil end
+                    return g.Text
+                end)
+                if ok and type(txt) == "string" and #txt > 0 and #txt <= 90 then
+                    local up = txt:upper()
+                    if up:find("%[%w+%]") and (up:find("PRESS", 1, true) or up:find("HOLD", 1, true) or up:find("REVERSE", 1, true)) then out[#out + 1] = up end
+                end
+            end
+        end
+    end
+    table.sort(out)
+    local sig = table.concat(out, " | ")
+    if sig ~= G.sig then
+        G.sig = sig
+        X.gateNote("ground prompts: " .. (sig == "" and "(ไม่มี)" or sig))
+    end
+    G.list = out
+    return out
+end
+
+-- กดปุ่มตามข้อความ PRESS [ปุ่ม] ที่มีคำท่าล็อก/สวน · ไม่กดซ้ำถี่กว่า cb.subRetry
+function X.groundPromptAct()
+    local now = os.clock()
+    if now - (AF.gPrAt or 0) < cb.subRetry then return nil end
+    for _, txt in ipairs(X.groundPrompts()) do
+        local key = txt:match("%[(%w+)%]")
+        local gk = key and X.PROMPT_KEY[key]
+        if gk and txt:find("PRESS", 1, true) then
+            for _, w in ipairs(X.PROMPT_SUB) do
+                if txt:find(w, 1, true) then
+                    AF.gPrAt = now
+                    X.groundTap(gk)
+                    X.gateNote(("ground prompt → กด %s ← %s"):format(gk, txt))
+                    return txt
+                end
+            end
+        end
+    end
+    return nil
 end
 
 function X.groundTick()
@@ -5302,8 +5409,18 @@ function X.groundTick()
         AF.gBlock = block or nil
         pcall(fireBlock, block)
     end
+    if cb.groundPrompt and cb.groundSub and me:GetAttribute("GroundSub") == nil then
+        local okP, hit = pcall(X.groundPromptAct)
+        if okP and hit then why = "ข้อความเกม: " .. hit end
+    end
     X.groundSet(want)
     cb.status = ("บนพื้น [%s %s] → %s"):format(role == "top" and "บน" or "ล่าง", tostring(pos), why)
+    -- v44: บันทึกสถานะพื้น (เปลี่ยนเมื่อไหร่ลง Spy) · log ก่อนหน้าไม่เห็นเลยว่าตอนอยู่บนการ์ด 14 วิ สคริปต์ทำอะไร
+    local sig = ("%s %s %s sub=%s tr=%s keys=%s"):format(role, tostring(pos), tostring(posture), tostring(me:GetAttribute("GroundSub")), tostring(tr), why)
+    if sig ~= AF.gSig then
+        AF.gSig = sig
+        X.gateNote("ground " .. sig)
+    end
 end
 
 -- มินิเกมแถบ (ซอร์ส GroundControls บรรทัด ~1712-1790):
@@ -5393,6 +5510,115 @@ end
 
 -- v19: ศัตรูที่ตีได้ (ตรรกะเดียวกับ FighterController.keepTarget/boutFoe ของเกม)
 --   ข้าม FightState KO/Submitted/Workout · ข้ามเพื่อนร่วมทีม CombatConfig.teammates(เรา, เขา) · ข้าม TeamOut (ตกรอบในทีม)
+-- ===== v44: เพื่อนทีม (สีนวมเดียวกับเรา) =====
+-- ชนิดการตัดสิน: Corner เท่ากัน (Attribute บนตัวละคร) หรือสีชิ้นที่ชื่อมี "glove" ใกล้กัน · ต้องมีนักสู้อื่นในแมตช์ ≥ 2 คน และมีอย่างน้อย 1 คนที่ต่างจากเรา
+-- (1v1 ไม่มีเพื่อนทีม · ถ้าทุกคนสีเดียวกัน = ไม่ใช่สีทีม) · ยังไม่ทราบว่านวมในเกมนี้เป็นชิ้นชื่ออะไร → X.sideReport ลง Spy ตอน place
+X.glove = { cache = setmetatable({}, { __mode = "k" }), ctx = nil, ctxAt = 0 }
+
+-- ฟังก์ชันล้วน: สี a กับ b ใกล้กันไหม (ผลรวมต่างต่อช่อง RGB 0-1 ≤ tol)
+function X.colorNear(a, b, tol)
+    if typeof(a) ~= "Color3" or typeof(b) ~= "Color3" then return false end
+    return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) <= tol
+end
+
+function X.gloveColor(model)
+    if typeof(model) ~= "Instance" then return nil end
+    local c = X.glove.cache[model]
+    local now = os.clock()
+    if c and now - c.t < 2 then return c.v or nil end
+    local v
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local n = d.Name:lower()
+            local pn = d.Parent and d.Parent.Name:lower() or ""
+            if n:find("glove", 1, true) or pn:find("glove", 1, true) or n:find("mitt", 1, true) then v = d.Color break end
+        end
+    end
+    X.glove.cache[model] = { t = now, v = v or false }
+    return v
+end
+
+function X.sideCtx(me)
+    local G = X.glove
+    local now = os.clock()
+    if G.ctx and G.ctx.me == me and now - G.ctxAt < 0.4 then return G.ctx end
+    local list = {}
+    for _, f in ipairs(game:GetService("CollectionService"):GetTagged("Fighter")) do
+        if f ~= me and f.Parent and f:GetAttribute("InBout") == true then list[#list + 1] = f end
+    end
+    G.ctx, G.ctxAt = { me = me, list = list }, now
+    return G.ctx
+end
+
+function X.sameSide(me, m)
+    if not (me and m) or me == m then return false end
+    local ctx = X.sideCtx(me)
+    if #ctx.list < 2 then return false end
+    local mc, tc = me:GetAttribute("Corner"), m:GetAttribute("Corner")
+    if mc ~= nil and tc ~= nil then
+        if mc ~= tc then return false end
+        for _, f in ipairs(ctx.list) do
+            local c = f:GetAttribute("Corner")
+            if c ~= nil and c ~= mc then return true end
+        end
+    end
+    local mg, tg = X.gloveColor(me), X.gloveColor(m)
+    if mg and tg and X.colorNear(mg, tg, cb.gloveTol) then
+        for _, f in ipairs(ctx.list) do
+            local c = X.gloveColor(f)
+            if c and not X.colorNear(mg, c, cb.gloveTol) then return true end
+        end
+    end
+    return false
+end
+
+-- ลงบันทึก Spy: ใครเป็นเพื่อนทีม/ศัตรู และสีนวมที่อ่านได้ (ไม่พบชิ้น Glove → ลิสต์ชื่อลูกของมือ ใช้หาชื่อชิ้นจริง)
+function X.sideReport()
+    local me = player.Character
+    if not me then return end
+    local function hex(c)
+        if not c then return "ไม่พบชิ้น Glove" end
+        return ("#%02X%02X%02X"):format(math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+    end
+    X.glove.ctxAt = 0
+    local ctx = X.sideCtx(me)
+    local lines = { ("team: เรา Corner=%s Team=%s glove=%s · นักสู้อื่นในแมตช์ %d คน"):format(tostring(me:GetAttribute("Corner")), tostring(me:GetAttribute("Team")), hex(X.gloveColor(me)), #ctx.list) }
+    for _, f in ipairs(ctx.list) do
+        lines[#lines + 1] = ("    %s Corner=%s Team=%s glove=%s → %s"):format(f.Name, tostring(f:GetAttribute("Corner")), tostring(f:GetAttribute("Team")), hex(X.gloveColor(f)),
+            X.sameSide(me, f) and "เพื่อนทีม (ข้าม)" or "ศัตรู")
+    end
+    if not X.gloveColor(me) then
+        local names = {}
+        for _, hn in ipairs({ "LeftHand", "RightHand" }) do
+            local h = me:FindFirstChild(hn)
+            if h then
+                for _, d in ipairs(h:GetDescendants()) do
+                    if #names < 12 then names[#names + 1] = d.Name .. "[" .. d.ClassName .. "]" end
+                end
+            end
+        end
+        lines[#lines + 1] = "    ลูกของมือเรา: " .. (#names > 0 and table.concat(names, ", ") or "(ไม่มี)")
+    end
+    X.gateNote(table.concat(lines, "\n"))
+end
+
+-- ควรกัน T (ล็อกของเกม) ไหม: ถ้าคนใกล้สุดเป็นเพื่อนทีม เกมอาจล็อกเพื่อน → ไม่กด
+function X.lockSafe(tgt, root)
+    if not cb.gloveTeam then return true end
+    local _, me = myRoot()
+    if not (me and root) then return true end
+    local best, bd
+    for _, f in ipairs(X.sideCtx(me).list) do
+        local r = f:FindFirstChild("HumanoidRootPart")
+        if r and r:IsA("BasePart") then
+            local d = (r.Position - root.Position).Magnitude
+            if not bd or d < bd then best, bd = f, d end
+        end
+    end
+    if not best or best == tgt then return true end
+    return not X.sameSide(me, best)
+end
+
 function X.foeOk(me, m)
     if not (m and m.Parent) or m == me then return false end
     local fs = m:GetAttribute("FightState") or "Active"
@@ -5403,6 +5629,7 @@ function X.foeOk(me, m)
         local ok, same = pcall(C.teammates, me, m)
         if ok and same then return false end
     end
+    if cb.gloveTeam and me and X.sameSide(me, m) then return false end -- v44
     return true
 end
 
@@ -5590,9 +5817,17 @@ function X.slipSent()
 end
 function X.slipTrusted()
     -- v26: หลบแบบเกมแล้ว FighterController ไม่ยิง Slip ตามมาเลย 3 ครั้ง = กดผ่าน TouchInput/keypress ไม่ถึงเกม → เลิกพึ่งหลบ
-    if cb.slipReal and (AF.realSlipMiss or 0) >= 3 and (AF.gameSlipN or 0) == 0 then return false end
-    if not cb.slipVerify then return true end
-    return not (AF.slip.sent >= 3 and AF.slip.seen == 0)
+    -- v44: Spy 2026-11-27 (แพ้ KO): ไม่เคยเห็น Slip ที่เราส่ง (0 ครั้ง) · อัปเปอร์คัต 61 ครั้งไม่ยกการ์ด/ไม่หลบ = Slip ถูกปิดถาวรหลังพลาด 3 ครั้งแรก
+    --   ตอนนี้ลองใหม่ทุก slipReprobe วินาที (หน้าต่าง 1.2 วิ) · ผลทุกครั้งลง Spy
+    local dead = (cb.slipReal and (AF.realSlipMiss or 0) >= 3 and (AF.gameSlipN or 0) == 0)
+        or (cb.slipVerify and not cb.slipReal and AF.slip.sent >= 3 and AF.slip.seen == 0)
+    if not dead then return true end
+    local now = os.clock()
+    if now - (AF.slipProbeAt or -1e9) >= (tonumber(cb.slipReprobe) or 12) then
+        AF.slipProbeAt = now
+        X.gateNote("slip ลองใหม่ (ปิดอยู่ · พลาดสะสม " .. tostring(AF.realSlipMiss or AF.slip.sent) .. ")")
+    end
+    return now - (AF.slipProbeAt or -1e9) < 1.2
 end
 task.spawn(function()
     local ev
@@ -6011,7 +6246,9 @@ function X.realSlip(dir)
     AF.lastRealSlip = t0
     AF.realSlipN = (AF.realSlipN or 0) + 1
     task.delay(0.35, function()
-        if (AF.gameSlipAt or 0) < t0 then AF.realSlipMiss = (AF.realSlipMiss or 0) + 1 end
+        local got = (AF.gameSlipAt or 0) >= t0
+        if not got then AF.realSlipMiss = (AF.realSlipMiss or 0) + 1 end
+        X.gateNote(("slip %s กด %s → เกมยิง Slip %s (กด %d · ไม่ติด %d)"):format(tostring(dir), tostring(code), got and "ติด" or "ไม่ติด", AF.realSlipN or 0, AF.realSlipMiss or 0))
     end)
     return true
 end
@@ -6271,8 +6508,6 @@ function X.boutDump()
     end
 end
 
-X.GATE_NOISY = { Stamina = true, StaminaMax = true, MaxStamina = true, Head = true, HeadCap = true, Signature = true, Blocking = true, Rocked = true, Southpaw = true, Emote = true }
-
 -- ต่อสัญญาณ: Bout.Event "place" + ดู Attribute ที่เปลี่ยน (ตัวละคร/ผู้เล่น/โฟลเดอร์ Bout) ลง Spy · เรียกซ้ำได้ (ต่อเฉพาะที่ยังไม่ได้ต่อ)
 function X.gateWire()
     local G = AF.gate
@@ -6287,25 +6522,50 @@ function X.gateWire()
                     G.placedAt, G.enemyAt = os.clock(), nil
                     X.gateNote(("Bout.Event place → หน่วง startDelay=%s วิ (หรือจนศัตรูออกท่า)"):format(tostring(cb.startDelay)))
                     pcall(X.boutDump)
+                    task.delay(1.0, function() pcall(X.sideReport) end)
                 end
             end))
         end
     end
-    local function watch(inst, label, filter)
-        if not inst or G.watched[inst] then return end
-        G.watched[inst] = true
-        track(inst.AttributeChanged:Connect(function(name)
-            if filter and (X.GATE_NOISY[name] or name:sub(1, 7) == "Stamina" or name:sub(1, 6) == "Ground") then return end
-            local ok, v = pcall(function() return inst:GetAttribute(name) end)
-            X.gateNote(("attr %s.%s = %s"):format(label, name, ok and tostring(v) or "?"))
-        end))
-    end
-    watch(player.Character, "Character", true)
-    watch(player, "Player", true)
-    if bf then
-        for _, f in ipairs(bf:GetChildren()) do
-            watch(f, "Bout." .. f.Name, false)
-            for _, c in ipairs(f:GetChildren()) do watch(c, "Bout." .. f.Name .. "." .. c.Name, false) end
+end
+
+-- v44: อ่าน Attribute ซ้ำทุก 0.1 วิ แล้วลง Spy เมื่อเปลี่ยน (AttributeChanged ใน v43 ไม่เคยลง log เลยทั้งที่ Phase เปลี่ยน)
+--   ดู: ตัวละคร / ผู้เล่น / โฟลเดอร์แมตช์ของเรา · ข้ามค่าที่ขยับตลอด (สตามินา, พลังหัว, แถบท่าล็อก) · ไม่ลงบ่อยกว่า 0.4 วิ ต่อคีย์
+X.POLL_SKIP = { ClockLeft = true, Stamina = true, StaminaMax = true, MaxStamina = true, Head = true, HeadCap = true, Signature = true, Blocking = true, Rocked = true,
+    Southpaw = true, Emote = true, GroundSubAP = true, GroundSubAV = true, GroundSubAT = true, GroundSubDP = true, GroundSubDV = true, GroundSubDT = true,
+    GroundPush = true }
+function X.attrPoll()
+    local G = AF.gate
+    local now = os.clock()
+    if now - (G.pollAt or 0) < 0.1 then return end
+    G.pollAt = now
+    G.snap = G.snap or {}
+    G.logAt = G.logAt or {}
+    local bout = X.myBout()
+    local targets = { { player.Character, "Character" }, { player, "Player" }, { bout, "Bout" } }
+    for _, t in ipairs(targets) do
+        local inst, label = t[1], t[2]
+        if inst then
+            local ok, cur = pcall(function() return inst:GetAttributes() end)
+            if ok and type(cur) == "table" then
+                local key = label .. (label == "Bout" and (":" .. inst.Name) or "")
+                local prev = G.snap[key]
+                if prev then
+                    for k, v in pairs(cur) do
+                        if prev[k] ~= v and not X.POLL_SKIP[k] then
+                            local lk = key .. "." .. k
+                            if now - (G.logAt[lk] or 0) >= 0.4 then
+                                G.logAt[lk] = now
+                                X.gateNote(("attr %s.%s = %s"):format(key, tostring(k), tostring(v)))
+                            end
+                        end
+                    end
+                    for k, v in pairs(prev) do
+                        if cur[k] == nil and not X.POLL_SKIP[k] then X.gateNote(("attr %s.%s = (ลบ) เดิม %s"):format(key, tostring(k), tostring(v))) end
+                    end
+                end
+                G.snap[key] = cur
+            end
         end
     end
 end
@@ -6359,6 +6619,7 @@ function X.gateTick()
         X.gateWire()
     end
     X.gateEval()
+    X.attrPoll()
 end
 
 function X.gateHeld()
@@ -7305,7 +7566,12 @@ local function fightStep()
     end
     if cb.autoLock and os.clock() - AF.lastLock > 3 and rootDist <= (C.LockOnRange or 18) then
         AF.lastLock = os.clock()
-        lockOnKey(C)
+        if X.lockSafe(tgt, root) then
+            lockOnKey(C)
+        else
+            AF.lockSkip = (AF.lockSkip or 0) + 1
+            X.gateNote("ไม่กด T: เพื่อนทีมอยู่ใกล้กว่าเป้า (" .. tostring(AF.lockSkip) .. ")")
+        end
     end
 
     -- v18: เกจ Signature เต็ม → กดปุ่ม SIGNATURE ทันทีเมื่ออยู่ในระยะ (ไม่รอตัวเลือกท่า) · ไกลไป = เดินเข้าก่อน
