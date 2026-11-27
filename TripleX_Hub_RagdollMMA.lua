@@ -1,7 +1,13 @@
 --[[
-    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v44)
+    TripleX Hub | Ragdoll MMA (เกม "Combat" PlaceId 100580661895757) | Delta iOS  (v45)
     UI = MacUI (v35 สไตล์ Mac · ธีมไล่สีเลือกได้ · แท็บแยกตามระบบ) · AstraUI เป็นตัวสำรอง
 
+    v45: Spy 3878a2ef (แรงค์ 1v1 ยก 2 แพ้ KO: อัปเปอร์ซ้าย/ขวา 5 ท่าใน 5 วิ → การ์ดแตก (Block 95→0, GuardBroken) → Down → ซ้ำบนพื้น) · ยังไม่เคยรันในเกมจริง
+         ข้อมูลจาก log: ศัตรู 53 ท่า เป็นอัปเปอร์ 33 · หัวโดนสะอาด 23 ครั้ง (เรา 8) · Slip ของเรากด 17 ครั้ง ติด 0 (วิธี TouchInput ใช้ไม่ได้) · ศัตรูออกท่าแรก +4.54 วิ
+         (1) พุ่งถอยสั้น ๆ (X.dashBack): อัปเปอร์/เตะหัว/เข่า เมื่อหลบแบบเกมใช้ไม่ได้ → ตั้งความเร็วแนวราบ cb.dashSpeed นาน ≈ cb.dashMax/dashSpeed วิ (ขนาดก้าวเดิน 13 stud/s ถอยไม่ทัน: log อัปเปอร์ท่า→โดน 0.38-0.48 วิ)
+         (2) หลบแบบเกมสลับวิธีกดเมื่อพลาดติดกัน 3 ครั้ง: TouchInput → VirtualInputManager → keypress · ลงผลทุกครั้งลง Spy
+         (3) ไม่ใช้ท่าสวนแทนป้องกัน (snap) เมื่อศัตรูออกอัปเปอร์ · อัปเปอร์ระหว่างเราออกท่า → พุ่งถอยทันที ไม่รอท่าจบ
+         (4) ตัวสอดส่อง Attribute ลง Head/HeadCap ด้วย (v44 ข้าม = ไม่เห็นพลังหัวลด)
     v44: Spy 2 ไฟล์ (2026-11-27 · แรงค์ 1v1 แพ้ KO AXE KICK + ตีซ้ำบนพื้น) · ยังไม่เคยรันในเกมจริง
          (1) ปุ่มย่อ/ขยาย/ปิด มุมขวาบน กลับเป็นแบบ Mac (จุดแดง/เหลือง/เขียวทึบ) · อย่างอื่นเหมือนเดิม
          (2) ไม่ล็อก/ไม่ตี/ไม่แก้ remote เพื่อนทีมสีนวมเดียวกับเรา (X.sameSide: Corner เท่ากัน หรือสีชิ้น Glove ใกล้กัน + มีคนสีต่าง) · ไม่กัน T (ล็อกของเกม) ถ้าเพื่อนทีมอยู่ใกล้กว่าเป้า
@@ -4499,6 +4505,10 @@ cb = {
     cancelOn = false,      -- v33: ตัดช่วงดึงท่ากลับเมื่อหมัดเข้า (ทดลอง)
     antiDown = false,      -- v33: กันล้ม (ดึงตัวกลับท่ายืน + ส่ง GetUp) · ผู้เล่นอื่นจะเห็นตัวสั่น
     clinchAdv = true,      -- v19: กอดขั้นสูง (backtake → reartake → lockstep · pummel) ผ่านปุ่มของเกม   -- v18: โดนกดบนพื้น → ดันจอยออกจากทิศที่ศัตรูกด
+    dashOn = true,         -- v45: พุ่งถอยสั้น ๆ หลบอัปเปอร์/เตะหัว/เข่า เมื่อหลบแบบเกมใช้ไม่ได้
+    dashSpeed = 42,        -- v45: ความเร็วพุ่ง stud/s · uncalibrated (เดินปกติ 13)
+    dashMax = 6.5,         -- v45: ระยะพุ่งสูงสุด stud (เวลา = dashMax / dashSpeed) · uncalibrated
+    dashCool = 0.45,       -- v45: ห่างกันอย่างน้อยกี่วินาที
     gloveTeam = true,      -- v44: ไม่ล็อก/ไม่ตีเพื่อนทีม (Corner เท่ากัน หรือสีนวมใกล้เรา · ต้องมีนักสู้ ≥ 3 คน)
     gloveTol = 0.15,       -- v44: ผลรวมต่าง RGB (0-1) ที่ถือว่าสีนวมเดียวกัน · uncalibrated
     groundPrompt = true,   -- v44: กดปุ่มตามข้อความ PRESS [ปุ่ม] ท่าล็อกบนจอเกมตอนอยู่บนพื้น (คอ/แขน/ขา)
@@ -5014,6 +5024,47 @@ function X.escapeDir(away)
     AF.circleSide = dl >= dr and "ซ้าย" or "ขวา"
     return (lat * 0.85 + away * 0.15).Unit, true
 end
+
+-- ===== v45: พุ่งถอยสั้น ๆ =====
+-- log (Spy 3878a2ef): อัปเปอร์ท่า→โดน 0.39-0.48 วิ · ก้าวถอยเดิน (13 stud/s) ถึงตัวไม่ทัน (ขยับ ~5 stud ใน 1 วิ) · หลบแบบเกมติด 0/17
+-- คนต่อยตรวจโดนจากการสัมผัสชิ้นส่วนเราฝั่งเขา → ตัวเราต้องห่างจริงก่อนถึงตัว · ยังไม่ยืนยันว่า server/เกมยอมรับความเร็วนี้ (ลด dashSpeed ถ้าถูกดึงกลับ)
+function X.dashBack(attacker, left, why)
+    if not cb.dashOn then return false end
+    local now = os.clock()
+    if now < (AF.dashCool or 0) or left < 0.03 then return false end
+    local root, me = myRoot()
+    local ar = typeof(attacker) == "Instance" and attacker:FindFirstChild("HumanoidRootPart")
+    if not (root and me and ar) then return false end
+    local st = fightState(me)
+    if st ~= nil and st ~= "Active" then return false end
+    if me:GetAttribute("GroundOver") ~= nil or me:GetAttribute("GroundUnder") ~= nil then return false end
+    if X.gateHeld and X.gateHeld() then return false end
+    local away = (root.Position - ar.Position) * Vector3.new(1, 0, 1)
+    if away.Magnitude < 0.1 then return false end
+    local dir = X.escapeDir(away.Unit)
+    local flat = Vector3.new(dir.X, 0, dir.Z)
+    if flat.Magnitude < 0.01 then return false end
+    local speed = math.max(10, tonumber(cb.dashSpeed) or 42)
+    local dur = math.clamp((tonumber(cb.dashMax) or 6.5) / speed, 0.08, 0.3)
+    AF.dash = { dir = flat.Unit, speed = speed, untilT = now + dur }
+    AF.dashCool = now + (tonumber(cb.dashCool) or 0.45)
+    AF.dashN = (AF.dashN or 0) + 1
+    X.gateNote(("dash ถอย %.0f stud/s %.2f วิ ← %s (เหลือ %.2f วิก่อนถึง) #%d"):format(speed, dur, tostring(why), left, AF.dashN))
+    return true
+end
+
+track(game:GetService("RunService").Heartbeat:Connect(function()
+    local D = AF.dash
+    if not D then return end
+    if not alive or os.clock() >= D.untilT then AF.dash = nil return end
+    local root, me = myRoot()
+    local st = me and fightState(me)
+    if not root or (st ~= nil and st ~= "Active") then AF.dash = nil return end
+    pcall(function()
+        local v = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(D.dir.X * D.speed, v.Y, D.dir.Z * D.speed)
+    end)
+end))
 
 function X.stepBack(attacker, dur, why)
     local root = myRoot()
@@ -5722,6 +5773,7 @@ function X.defend(me, kind, windup, active, name, e)
             and not (type(stam) == "number" and stam < 5 and not cb.stamLock)
         local th = AF.threat
         local moved = X.stepBack(th and th.attacker, math.max(0.3, left + active + 0.2), name)
+        if not canSlip and X.dashBack(th and th.attacker, left, name) then moved = true end -- v45
         if canSlip then
             local dir = kind == "kick_high" and "Duck" or "Back"
             if cb.guardWhileSlip and kind ~= "uppercut" then X.blockFor(math.max(0, left) + active + 0.05, name, kind) end -- v26
@@ -6005,7 +6057,7 @@ local function onIncomingMove(attacker, moveName, aimPos, part)
         if second then AF.comboHint = now + 1.2 end
         -- ศัตรูออกหมัด = การ์ดเปิด → เตะก้านคอสวน
         -- v9 สวนแล้ว return ข้ามการป้องกัน = ยืนรับหมัดเต็ม ๆ · v10 สวนทันทีเฉพาะเมื่อท่าเราถึงก่อนจริง (snapKick ตรวจ) ไม่งั้นลงไปหลบ/กันก่อน
-        if cb.snapOn and cb.strikeOn and not AF.danger and math.random() < (second and cb.snapCombo or cb.snapFirst)
+        if cb.snapOn and cb.strikeOn and not AF.danger and kind ~= "uppercut" and math.random() < (second and cb.snapCombo or cb.snapFirst)
             and X.snapKick and X.snapKick(attacker, (second and "สวนหมัดที่ 2 " or "สวน ") .. key, second, windup, threat) then
             rec.why = "สวนแทน (snap)"
             return
@@ -6023,6 +6075,8 @@ local function onIncomingMove(attacker, moveName, aimPos, part)
         return
     end
     if cb.busy then
+        -- v45: อัปเปอร์/เตะหัว/เข่า ระหว่างเราออกท่า → พุ่งถอยทันที (รอท่าจบแล้วค่อยกัน = ช้าเกิน 0.4 วิ)
+        if cb.evadeOn and (kind == "uppercut" or kind == "kick_high" or kind == "knee") then pcall(X.dashBack, attacker, windup - X.ping(), key) end
         -- v35 (Spy 2026-11-27: โดน 4/18 ครั้งระหว่างเราออกท่า): เดิมทิ้งท่านี้ไปเลย → จำไว้ ท่าเราจบเมื่อไรป้องกันทันทีถ้ายังไม่พ้นช่วงโดน
         rec.why = "รอท่าเราจบแล้วป้องกัน"
         cb.status = "ศัตรูออก " .. key .. " ระหว่างเราออกท่า → ป้องกันทันทีที่ท่าเราจบ"
@@ -6228,27 +6282,55 @@ function X.realSlip(dir)
     local code = X.slipKeyCode(dir)
     if not code then return false, "อ่านปุ่ม CombatConfig.DefaultKeys ไม่ได้" end
     local gap = math.clamp((type(S.DoubleTap) == "number" and S.DoubleTap or 0.25) * 0.35, 0.03, 0.1)
-    local t = IN.touch()
+    -- v45: TouchInput กด 17 ครั้ง เกมไม่ยิง Slip เลย (Spy 3878a2ef) → สลับวิธีกดเมื่อพลาดติดกัน 3 ครั้ง: touch → vim (VirtualInputManager) → key (keypress/virtualinput)
+    local methods = {}
+    if IN.touch() then methods[#methods + 1] = "touch" end
+    if X.VIM then methods[#methods + 1] = "vim" end
+    if IN.keypress or IN.virtualinput then methods[#methods + 1] = "key" end
+    if #methods == 0 then return false, "กดปุ่มไม่สำเร็จ (ไม่มี TouchInput/VIM/keypress)" end
+    if (AF.slipMI or 1) > #methods then AF.slipMI = 1 end
+    AF.slipMI = AF.slipMI or 1
+    local method = methods[AF.slipMI]
     local ok1, ok2
-    if t then
+    if method == "touch" then
+        local t = IN.touch()
         ok1 = pcall(t.hold, code, "txslip")
         pcall(t.let, code, "txslip")
         task.wait(gap)
         ok2 = pcall(t.hold, code, "txslip")
         task.delay(0.06, function() pcall(t.let, code, "txslip") end)
+    elseif method == "vim" then
+        ok1 = pcall(function() X.VIM:SendKeyEvent(true, code, false, game) end)
+        task.wait(0.03)
+        pcall(function() X.VIM:SendKeyEvent(false, code, false, game) end)
+        task.wait(gap)
+        ok2 = pcall(function() X.VIM:SendKeyEvent(true, code, false, game) end)
+        task.delay(0.05, function() pcall(function() X.VIM:SendKeyEvent(false, code, false, game) end) end)
     else
         ok1 = pressKeyCode(code)
         task.wait(gap)
         ok2 = pressKeyCode(code)
     end
-    if not (ok1 and ok2) then return false, "กดปุ่มไม่สำเร็จ (ไม่มี TouchInput/keypress)" end
+    if not (ok1 and ok2) then return false, "กดปุ่มไม่สำเร็จ (" .. method .. ")" end
     local t0 = os.clock()
     AF.lastRealSlip = t0
     AF.realSlipN = (AF.realSlipN or 0) + 1
     task.delay(0.35, function()
         local got = (AF.gameSlipAt or 0) >= t0
-        if not got then AF.realSlipMiss = (AF.realSlipMiss or 0) + 1 end
-        X.gateNote(("slip %s กด %s → เกมยิง Slip %s (กด %d · ไม่ติด %d)"):format(tostring(dir), tostring(code), got and "ติด" or "ไม่ติด", AF.realSlipN or 0, AF.realSlipMiss or 0))
+        AF.slipRun = AF.slipRun or {}
+        if got then
+            AF.slipRun[method] = 0
+        else
+            AF.realSlipMiss = (AF.realSlipMiss or 0) + 1
+            AF.slipRun[method] = (AF.slipRun[method] or 0) + 1
+            if AF.slipRun[method] >= 3 and #methods > 1 then
+                AF.slipRun[method] = 0
+                AF.slipMI = (AF.slipMI % #methods) + 1
+                AF.realSlipMiss = 0 -- เริ่มนับใหม่กับวิธีถัดไป
+                X.gateNote(("slip วิธี %s พลาด 3 ติด → เปลี่ยนเป็น %s"):format(method, tostring(methods[AF.slipMI])))
+            end
+        end
+        X.gateNote(("slip %s [%s] กด %s → เกมยิง Slip %s (กด %d · ไม่ติด %d)"):format(tostring(dir), method, tostring(code), got and "ติด" or "ไม่ติด", AF.realSlipN or 0, AF.realSlipMiss or 0))
     end)
     return true
 end
@@ -6531,7 +6613,7 @@ end
 
 -- v44: อ่าน Attribute ซ้ำทุก 0.1 วิ แล้วลง Spy เมื่อเปลี่ยน (AttributeChanged ใน v43 ไม่เคยลง log เลยทั้งที่ Phase เปลี่ยน)
 --   ดู: ตัวละคร / ผู้เล่น / โฟลเดอร์แมตช์ของเรา · ข้ามค่าที่ขยับตลอด (สตามินา, พลังหัว, แถบท่าล็อก) · ไม่ลงบ่อยกว่า 0.4 วิ ต่อคีย์
-X.POLL_SKIP = { ClockLeft = true, Stamina = true, StaminaMax = true, MaxStamina = true, Head = true, HeadCap = true, Signature = true, Blocking = true, Rocked = true,
+X.POLL_SKIP = { ClockLeft = true, Stamina = true, StaminaMax = true, MaxStamina = true, Signature = true, Blocking = true, Rocked = true,
     Southpaw = true, Emote = true, GroundSubAP = true, GroundSubAV = true, GroundSubAT = true, GroundSubDP = true, GroundSubDV = true, GroundSubDT = true,
     GroundPush = true }
 function X.attrPoll()
@@ -8559,6 +8641,9 @@ local function buildFightControls(S)
     a:Slider({ Id = "af-combowait", Name = "รอหมัดต่อของเขาก่อนสวน (วินาที)", Description = "เขาเพิ่งออกหมัด → ยกการ์ดรอ ไม่สวนเข้าไปรับหมัดที่ 2 · 0 = ปิด (log: หมัดต่อมาใน 0.38-0.58 วิ)", Min = 0, Max = 1.2, Step = 0.05, Default = cb.comboWait,
         Callback = function(v) cb.comboWait = tonumber(v) or 0.6 end })
     a:Toggle({ Id = "af-backblock", Name = "โดนขึ้นหลัง → ค้างการ์ดตลอด", Description = "ปิด = ค้าง S ลุก (ค้างการ์ดแล้วเกมไม่ให้ลุก) · เปิด = ปลอดภัยจากล็อกคอแต่ติดอยู่", Default = cb.backBlock, Callback = function(v) cb.backBlock = v == true end })
+    a:Toggle({ Id = "af-dash", Name = "พุ่งถอยหลบอัปเปอร์/เตะหัว", Description = "ตั้งความเร็วแนวราบสั้น ๆ ถอยออกเมื่อหลบแบบเกมใช้ไม่ได้ · ยังไม่ยืนยันว่าเกมรับความเร็วนี้", Default = cb.dashOn, Callback = function(v) cb.dashOn = v == true end })
+    a:Slider({ Id = "af-dashspeed", Name = "ความเร็วพุ่ง (stud/s)", Min = 15, Max = 80, Step = 1, Default = cb.dashSpeed, Callback = function(v) cb.dashSpeed = tonumber(v) or 42 end })
+    a:Slider({ Id = "af-dashmax", Name = "ระยะพุ่งสูงสุด (stud)", Min = 2, Max = 12, Step = 0.5, Default = cb.dashMax, Callback = function(v) cb.dashMax = tonumber(v) or 6.5 end })
     a:Toggle({ Id = "af-guardslip", Name = "ยกการ์ดทันทีระหว่างรอหลบ", Default = cb.guardWhileSlip, Callback = function(v) cb.guardWhileSlip = v == true end })
     a:Slider({ Id = "af-grabrate", Name = "โอกาสสุ่มช็อต (จับทุ่ม) ต่อรอบ", Min = 0, Max = 1, Step = 0.05, Default = cb.grabRate, Callback = function(v) cb.grabRate = tonumber(v) or 0.3 end })
     a:Toggle({ Id = "af-slipreal", Name = "หลบแบบเกม (ดับเบิลแท็ปทิศ)", Description = "ตัวขยับหลบจริงเหมือนผู้เล่นกด · ปิด = ยิง Slip remote อย่างเดียว (ตัวไม่ขยับ หลบไม่ได้)", Default = cb.slipReal, Callback = function(v) cb.slipReal = v == true end })
