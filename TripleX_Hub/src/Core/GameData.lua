@@ -108,6 +108,10 @@ D.CONST = {
     AutoFish = { ENABLED = false, TICK = 0.2, POWER = 0.65 }, -- ระบบตกปลาอัตโนมัติของเกม (ตั๋ว Robux) ปิดอยู่ใน build นี้
     BiteWindowSeen = 1.3, -- FishingEvent Bite window จาก Spy
     TrapBaitSeen = "Chunk", -- TrapDeploy("Chunk") · ซื้อจาก ShopBuy("fish_market","bait_chunk")
+    CrabTrap = { CAPACITY = 6, MIN_CATCH = 2, DEPLOY_REACH = 14, REBAIT_NEAR = 10, MIN_SPACING = 12, BAIT_CHUNK_PRICE = 40, BAIT_CHUNK_MAX_CARRY = 20 },
+    RubberJob = { AUTO_ENABLED = false, TAP_DISTANCE = 5, TAP_HOLD = 2.5, LATEX_SECONDS = 120, SHIFT_SECONDS = 900, BOT_SAME_SD = 0.05, BOT_MIN_TAPS = 20 },
+    ReelSim = { STEP = 1 / 60, MAX_TOGGLES = 1500, TOLERANCE = 0.04, ACCEL = 2.6, DAMPING = 0.92, MAX_FRAME = 0.1 }, -- Shared.ReelSim (Modules_07)
+    ClientIntegrity = { ENABLED = true, REPORT_REMOTE = "ClientReport", HUM_TOL_WS = 0.6, SAMPLE_EVERY = 30 },
     VehicleOwnerAttr = "OwnerUserId",
     FuelAttr = "Fuel",
     FuelCapAttr = "FuelCapacity",
@@ -115,7 +119,7 @@ D.CONST = {
 
 -- ===== ค่าที่ยังไม่รู้ (เปิดฟีเจอร์ที่พึ่งค่าเหล่านี้ไม่ได้) =====
 D.MISSING = {
-    FishFightSolver = { value = UNSET, need = "ซอร์ส decompile ของ PlayerScripts.Fishing.Minigame (run:86, hold:423) + FishingController ส่วนที่สร้าง args ของ MinigameResult" },
+    FishFightSolver = { value = UNSET, need = "decompile ReplicatedStorage.Shared.ReelSim (new:26, step:142, validTrace:171, replay:199 — น่าจะเป็นตัวที่ server ใช้ replay input) + PlayerScripts.Fishing.Minigame + FishingController" },
     CancelCastArgs  = { value = UNSET, need = "Spy ตอนกดยกเลิกการโยนเบ็ด" },
     FeedCageArgs    = { value = UNSET, need = "Spy ตอนให้อาหารกระชัง (ตอนนี้ใช้ prompt แทน)" },
     RubberTapFlow   = { value = UNSET, need = "Spy ตอนกรีดยาง 1 ต้น (RubberJob + มินิเกม TapMini) + ซอร์ส Orchard.TapMini" },

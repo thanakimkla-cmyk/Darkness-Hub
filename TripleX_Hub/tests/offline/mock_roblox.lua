@@ -531,6 +531,8 @@ function __makeCharacter(pos)
 end
 
 function game:IsLoaded() return true end
+__genv = {}
+function getgenv() return __genv end
 __services("CoreGui")
 __services("ReplicatedStorage")
 __services("HttpService")

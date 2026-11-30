@@ -61,3 +61,21 @@
 ยังไม่ยืนยัน (มีอยู่ แต่ห้ามเรียก) — ใช้ prompt ของเกมแทนหรือรอข้อมูล: FeedCage, RubberJob, DurianClimb, PickUpFruit, SellFruit, QuoteFruit, SackCatch, PutInBasket, CancelCast, TrapCancelPull, VehicleUnstuck, GetState, AfkRejoin
 
 ทั้งหมดถูกรวบรวมไว้ที่ `src/Core/GameData.lua` (REMOTES / PROMPTS / PLACES / CONST / MISSING) — ไฟล์เดียวที่ต้องแก้เมื่อ build ของเกมเปลี่ยน
+
+## 5. ข้อมูลชุดที่ 2 (Modules_05–14, RemoteSamples, RemoteCatalog, Player, ReplicatedStorage_01–02)
+
+| ไฟล์ | พบอะไร | ผลต่อ hub |
+|---|---|---|
+| RemoteSamples / RemoteCatalog (03:29–03:30) | session เดียวกับ Spy · 220 remote · ไม่มี remote ใหม่ที่มี args | ไม่ปลดล็อก remote เพิ่ม · ยืนยันว่า FeedCage/RubberJob/DurianClimb/PickUpFruit/SellFruit/CancelCast = 0/0 (ไม่เคยถูกเรียก) |
+| Modules_05–07, 14 | Shared.Config ครบ (ClientIntegrity → Zones) + Shared.* (ReelSim, FishMath, DurianClimbRules, GardenRules, SellPlan ฯลฯ) + PlayerModule | ดูด้านล่าง |
+| Modules_08–13 | ข้อมูลแอนิเมชันหมาเฝ้าสวน (OrchardDogClips_1–3) เกือบทั้งหมด | ไม่เกี่ยวกับระบบฟาร์ม |
+| Player / ReplicatedStorage_01–02 | ต้นไม้ Player/PlayerGui และ ReplicatedStorage | อ้างอิงโครงสร้าง · ไม่มี args ใหม่ |
+
+**ข้อเท็จจริงที่วัดได้และใช้แล้ว**
+- `Shared.ReelSim` { STEP=1/60, MAX_TOGGLES=1500, TOLERANCE=0.04, ACCEL=2.6, DAMPING=0.92, new:26, step:142, validTrace:171, replay:199 } ตรงกับรูป `MinigameResult(castId, ok, {frame ที่สลับกด}, จำนวนเฟรม)` → server น่าจะ replay input ด้วยโมดูลนี้ (อนุมาน) · ยังต้อง decompile เพื่อรู้ลายเซ็น → Auto Fishing ยังล็อก · เพิ่มปุ่ม decompile ในแท็บตรวจระบบ
+- `Config.FishFight` (MOOD/BREAK/FISH_SPEED/LOSS_RATIO) = พารามิเตอร์การสู้ปลา
+- `Config.CrabTrap`: CAPACITY=6, MIN_CATCH=2, DEPLOY_REACH=14, rebaitNear=10, MIN_SPACING=12, เหยื่อ Chunk ราคา 40 พกได้ 20, โซนที่วางได้ Mangrove/OpenSea/RaftHole/RockIsland → ค่าเริ่มต้นของ Auto Crab Trap เปลี่ยนเป็น minCatch=2, pullRange=10
+- `Config.RubberJob`: AUTO.ENABLED=false, TAP {distance=5, hold=2.5}, MINI (มินิเกมกรีด), LATEX.seconds=120, SHIFT 900 วิ, **GUARD.BOT** {SAME_SD=0.05, MIN_TAPS=20, CHAIN, FAST_OVER} ตรวจจังหวะที่สม่ำเสมอเกิน → เพิ่มการสุ่มช่วงรอ (general.jitter ค่าเริ่ม ±25%)
+- `Config.DurianClimb`: ระยะฝั่ง server (Cut.SERVER_REACH=5.8, SERVER_ANGLE=100), Guard (หมาเฝ้าสวน FALL_ON_HIT) → การสอยยังต้องการ Spy
+- `Config.ClientIntegrity` ENABLED: ส่ง `ClientReport` ทุก ~37 วิ (เห็นใน Spy) มี hum {ws,jp,jh,hh,gr} (HUM_TOL ws=0.6), จำนวน/ชื่อ UI ที่ไม่รู้จัก (`un={"DurianSackCatch"}`), ตรวจ metatable (__namecall/__index/__newindex), ฟังก์ชัน global, ชื่อใน _G, heap, fps · มีรายการคำ (auto farm, autofish, teleport, ออโต้, วาร์ป, สปีด ...) · UI ของ Dump & Spy ที่อยู่ใน gethui **ไม่ถูกรายงาน** ใน Spy
+  → hub: ไม่ hook metatable · ไม่เขียน `_G` (ใช้ getgenv อย่างเดียว) · UI ผ่าน gethui ของ UI เดิม และเตือนถ้าตกไป PlayerGui · คำอธิบาย WalkSpeed บอกว่าถูกส่งใน ClientReport

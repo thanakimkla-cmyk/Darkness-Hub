@@ -15,7 +15,8 @@ local Tests = req("Tests/SourceAudit")
 local TXBoot, MacUI = UICore.TXBoot, UICore.MacUI
 local HttpService = game:GetService("HttpService")
 
-local env = (typeof(getgenv) == "function" and getgenv()) or _G
+-- ไม่เขียนลง _G ของเกม (ClientIntegrity ตรวจชื่อ global: G_NAMES_MAX/KNOWN_G_PREFIX "NS") · ไม่มี getgenv = เก็บในตารางท้องถิ่น
+local env = (typeof(getgenv) == "function" and getgenv()) or {}
 if type(env.__TripleXHubUltimate) == "function" then
     pcall(env.__TripleXHubUltimate)
     env.__TripleXHubUltimate = nil
@@ -59,6 +60,7 @@ if not okWin or not window then
     return
 end
 TXBoot.onRelease(function() if type(window.Reveal) == "function" then window:Reveal() end end)
+local uiInPlayerGui = window._screenGui and window._screenGui:FindFirstAncestorOfClass("PlayerGui") ~= nil
 local uiNotify = UICore.notifyOf(window)
 
 TXBoot.set(0.35, "โหลดระบบอัตโนมัติ ...")
@@ -70,6 +72,9 @@ local K = Components.new(core.config)
 
 if not api.inGame then
     core.notify("Warning", "เกมไม่ตรง", ("PlaceId %s ไม่ใช่ %s · ระบบออโต้ปิดทั้งหมด (แดชบอร์ดยังใช้ได้)"):format(tostring(game.PlaceId), tostring(D.BUILD.PlaceId)), { category = "error" })
+end
+if uiInPlayerGui then
+    core.notify("Warning", "ตำแหน่ง UI", "executor ไม่มี gethui/CoreGui → UI อยู่ใน PlayerGui ซึ่ง ClientIntegrity ของเกมสแกนชื่อ UI ได้ (รายงาน un=... ใน ClientReport)", { category = "error", dur = 10 })
 end
 for _, e in ipairs(core.loadErrors) do core.notify("Error", "โหลดระบบไม่สำเร็จ", e, { category = "error" }) end
 
@@ -169,7 +174,7 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
     elseif id == "crab" then
         K:slider(sec, "ของในลอบขั้นต่ำ", base .. "minCatch", 1, 10, 1)
-        K:slider(sec, "ระยะกู้ลอบ (stud)", base .. "pullRange", 5, 120, 5, "ยังไม่รู้ระยะที่ server ยอม · Spy กู้ตอนอยู่ข้างลอบ")
+        K:slider(sec, "ระยะกู้ลอบ (stud)", base .. "pullRange", 5, 120, 5, "ค่าเริ่มต้น 10 = Config.CrabTrap.rebaitNear · DEPLOY_REACH=14")
         K:toggle(sec, "วางคืนหลังกู้ (TrapAfterPull)", base .. "redeploy")
         K:input(sec, "เหยื่อ", base .. "bait", "Chunk", "Spy เห็น \"Chunk\" (bait_chunk)")
         sec:Button({ Name = "วางลอบตรงนี้ (TrapDeploy)", Description = "ต้องเอาลอบออกมาก่อนแบบที่เล่นปกติ", Callback = function()
@@ -311,6 +316,33 @@ sY2:Button({ Name = "รัน Self Test (ในเกม)", Callback = function
     pAudit:SetContent(report)
     core.notify(ok and "Success" or "Warning", "Self Test", ok and "ผ่านทั้งหมด" or "มีบางข้อไม่ผ่าน · ดูแท็บตรวจระบบ")
 end })
+local pDec = sY2:Paragraph({ Title = "Decompile สำหรับปลดล็อก Auto Fishing", Content = "ReelSim / Fishing.Minigame / FishingController → ไฟล์ TripleX_Hub/decompile_*.lua" })
+sY2:Button({ Name = "Decompile ตัวสู้ปลา (ต้องมี decompile ใน executor)", Callback = function()
+    if typeof(decompile) ~= "function" then pDec:SetContent("executor ไม่มี decompile → ใช้แท็บ Decompile ของ Dump & Spy แทน") return end
+    local targets = {
+        { "ReelSim", function() return game:GetService("ReplicatedStorage").Shared.ReelSim end },
+        { "FishingMinigame", function() return lp.PlayerScripts.Fishing.Minigame end },
+        { "FishingController", function() return lp.PlayerScripts.FishingController end },
+    }
+    local lines = {}
+    for _, t in ipairs(targets) do
+        local okI, inst = pcall(t[2])
+        if not okI or not inst then lines[#lines + 1] = "✗ " .. t[1] .. ": หาไม่เจอ"
+        else
+            local okD, src = pcall(decompile, inst)
+            if okD and type(src) == "string" and #src > 0 then
+                local okW = pcall(function()
+                    if typeof(makefolder) == "function" and typeof(isfolder) == "function" and not isfolder(FOLDER) then makefolder(FOLDER) end
+                    writefile(FOLDER .. "/decompile_" .. t[1] .. ".lua", src)
+                end)
+                lines[#lines + 1] = ("%s %s: %d ตัวอักษร%s"):format(okW and "✓" or "•", t[1], #src, okW and (" → " .. FOLDER .. "/decompile_" .. t[1] .. ".lua") or " (เขียนไฟล์ไม่ได้)")
+            else
+                lines[#lines + 1] = "✗ " .. t[1] .. ": decompile ล้มเหลว " .. tostring(src)
+            end
+        end
+    end
+    pDec:SetContent(table.concat(lines, "\n"))
+end })
 local sY3 = tSys:Section({ Name = "ข้อมูลที่ยังขาด", Side = "Left", Icon = "clipboard", Collapsed = true })
 do
     local lines = {}
@@ -372,13 +404,14 @@ sP:Paragraph({ Title = "ที่เก็บ", Content = ("โหมด %s · �
 local sG = tSet:Section({ Name = "ทั่วไป", Side = "Right", Icon = "sliders" })
 K:dropdown(sG, "วิธีเคลื่อนที่", "general.moveMode", { "walk", "tween", "pathtween", "blink", "teleport" },
     "walk = เดินแบบเกม (Pathfinding) · tween = เลื่อนตรง · pathtween = เลื่อนตามเส้นทางอ้อมสิ่งกีดขวาง · blink = วาปสั้นต่อเนื่องจนถึง · teleport = วาปครั้งเดียว")
-K:slider(sG, "ความเร็วเดิน WalkSpeed (0 = ค่าของเกม)", "general.walkSpeed", 0, 100, 1, "ตั้งชั่วคราวระหว่างระบบพาเดิน แล้วคืนค่าเดิม")
+K:slider(sG, "ความเร็วเดิน WalkSpeed (0 = ค่าของเกม)", "general.walkSpeed", 0, 100, 1, "ตั้งชั่วคราวระหว่างพาเดินแล้วคืนค่าเดิม · เกมส่ง ws ของ Humanoid ใน ClientReport ทุก ~37 วิ (Config.ClientIntegrity HUM_TOL ws=0.6)")
 K:slider(sG, "ความเร็ว tween / pathtween (stud/วิ)", "general.tweenSpeed", 8, 200, 2)
 K:slider(sG, "ระยะวาปต่อครั้ง (stud)", "general.blinkStep", 2, 60, 1)
 K:slider(sG, "หน่วงระหว่างวาป (วิ)", "general.blinkDelay", 0.03, 2, 0.01)
 K:slider(sG, "ลองใหม่เมื่อผิดพลาด (ครั้ง)", "general.retryLimit", 0, 20, 1)
 K:slider(sG, "หน่วงก่อนลองใหม่ (วิ)", "general.backoff", 1, 30, 1)
 K:slider(sG, "อัปเดตแดชบอร์ด (ครั้ง/วิ)", "general.dashboardRate", 0.25, 4, 0.25)
+K:slider(sG, "สุ่มช่วงรอ ±% (จังหวะไม่สม่ำเสมอ)", "general.jitter", 0, 0.6, 0.05, "สุ่มเวลารอระหว่างรอบงาน · Config.RubberJob.GUARD.BOT ดูความสม่ำเสมอของจังหวะ (SAME_SD 0.05)")
 K:toggle(sG, "เปิดระบบเดิมต่ออัตโนมัติเมื่อรันใหม่", "general.resumeOnLoad", "ตรวจว่าเป็นเกมเดียวกันก่อนเปิดต่อ")
 local sU = tSet:Section({ Name = "หน้าต่าง", Side = "Right", Icon = "palette" })
 sU:Slider({ Name = "ขนาด UI", Min = 0.6, Max = 1.5, Step = 0.05, Default = window:GetLayout().user or 1, Callback = function(v) window:SetUserScale(v) end })

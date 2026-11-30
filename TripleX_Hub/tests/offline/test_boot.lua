@@ -87,7 +87,7 @@ check("dist compiles", fn ~= nil, err)
 local okBoot = runAsync(function() fn() end, 30)
 __run(6)
 check("boot finished", okBoot)
-local core = _G.__TripleXHubCore
+local core = __genv.__TripleXHubCore
 check("core exposed", core ~= nil)
 local cg = game:GetService("CoreGui")
 local winGui
@@ -258,10 +258,11 @@ check("session counted respawn", core.session.respawns == 1)
 
 -- ปิด Hub: ล้าง UI + connection
 local hbBefore = __heartbeat:count()
-runAsync(function() _G.__TripleXHubUltimate() end)
+runAsync(function() __genv.__TripleXHubUltimate() end)
 __run(2)
 check("window destroyed", winGui.Parent == nil)
 check("heartbeat handlers released", __heartbeat:count() < hbBefore, ("%d → %d"):format(hbBefore, __heartbeat:count()))
-check("core handle cleared", _G.__TripleXHubCore == nil)
+check("core handle cleared", __genv.__TripleXHubCore == nil)
+check("nothing written to game _G", rawget(_G, "__TripleXHubCore") == nil and rawget(_G, "__TripleXHubUltimate") == nil)
 
 report("boot+integration")

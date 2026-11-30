@@ -193,6 +193,12 @@ do
     check("blinkPoints ends at goal", pts[#pts] == Vector3.new(20, 0, 5) and #pts == 4, #pts)
 end
 
+-- Jitter
+do
+    local TMm = treq("Core/TaskManager")
+    check("jitter bounds", TMm.jittered(10, 0.25, 0) == 7.5 and TMm.jittered(10, 0.25, 1) == 12.5 and TMm.jittered(10, 0) == 10 and TMm.jittered(0.01, 0.5, 0) == 0.05)
+end
+
 -- Target rank
 do
     local r = Target.rank({ { key = "far", pos = Vector3.new(100, 0, 0) }, { key = "near", pos = Vector3.new(5, 0, 0) }, { key = "prio", pos = Vector3.new(50, 0, 0), priority = 2 } }, Vector3.new(0, 0, 0), 80)

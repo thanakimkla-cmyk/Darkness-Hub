@@ -38,6 +38,14 @@ function TM.runWithTimeout(fn, timeout, parentToken)
     return true, res
 end
 
+-- สุ่มช่วงรอ ±j (ไม่ต่ำกว่า 0.05 วิ) · บริสุทธิ์ถ้าส่ง rnd เข้ามา
+function TM.jittered(sec, j, rnd)
+    j = j or 0
+    if j <= 0 then return sec end
+    local r = rnd or math.random()
+    return math.max(0.05, sec * (1 + (r * 2 - 1) * j))
+end
+
 function TM:get(id) return self.runners[id] end
 
 function TM:register(sys)
@@ -128,7 +136,7 @@ function TM:_loop(r)
                 break
             end
             if res.idle then stepState(r, S.WAITING, r.lastResult) end
-            U.sleep(res.wait or sys.interval or 2, token)
+            U.sleep(TM.jittered(res.wait or sys.interval or 2, self.jitter), token)
         else
             local err = ok and (type(res) == "table" and (res.msg or "failed") or tostring(res)) or tostring(res)
             r.consecutiveFail += 1

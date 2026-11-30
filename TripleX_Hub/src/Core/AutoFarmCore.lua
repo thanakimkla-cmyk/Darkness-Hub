@@ -30,7 +30,7 @@ Core.SYSTEM_FILES = {
 }
 
 local GENERAL_DEFAULTS = {
-    moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
+    moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, jitter = 0.25, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
     notifySound = true, notifyMinLevel = "Info", retryLimit = 3, backoff = 3,
     notifyCats = { system = true, task = true, resource = true, harvest = true, fuel = true, switch = true, error = true, recovery = true },
 }
@@ -118,6 +118,7 @@ function Core:applyGeneral()
     self.path.walkSpeed = U.clamp(tonumber(g.walkSpeed) or 0, 0, 100)
     self.path.blinkStep = U.clamp(tonumber(g.blinkStep) or 8, 2, 60)
     self.path.blinkDelay = U.clamp(tonumber(g.blinkDelay) or 0.12, 0.03, 2)
+    self.tm.jitter = U.clamp(tonumber(g.jitter) or 0.25, 0, 0.6)
     self.mtc.maxConcurrent = U.clamp(math.floor(tonumber(g.maxConcurrent) or 2), 1, 6)
     self.recovery.retryLimit = U.clamp(math.floor(tonumber(g.retryLimit) or 3), 0, 20)
     self.recovery.backoff = U.clamp(tonumber(g.backoff) or 3, 0.5, 60)

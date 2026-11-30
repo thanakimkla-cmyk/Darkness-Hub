@@ -8,7 +8,8 @@ local C = req("Automation/Common")
 local S = {
     id = "crab", name = "Auto Crab Trap (ลอบปู)", category = "sea", order = 10,
     locks = { "character", "rod" }, interval = 3, cycleTimeout = 60, supportsPause = true,
-    defaults = { minCatch = 1, pullRange = 35, redeploy = true, bait = "Chunk", travel = false },
+    -- Config.CrabTrap: MIN_CATCH=2 · rebaitNear=10 · DEPLOY_REACH=14 · CAPACITY=6 (Modules_05)
+    defaults = { minCatch = 2, pullRange = 10, redeploy = true, bait = "Chunk", travel = false },
     status = "-",
 }
 
