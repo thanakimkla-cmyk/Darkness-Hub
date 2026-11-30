@@ -184,6 +184,15 @@ do
     check("stuck no", not Path.isStuck(s, 2.5, 1.2, 4))
 end
 
+-- Blink: แบ่งเส้นทางเป็นช่วงไม่เกิน step และจบที่เป้า
+do
+    local pts = Path.blinkPoints({ Vector3.new(0, 0, 0), Vector3.new(20, 0, 0), Vector3.new(20, 0, 5) }, 8)
+    local maxGap, prev = 0, Vector3.new(0, 0, 0)
+    for _, p in ipairs(pts) do maxGap = math.max(maxGap, (p - prev).Magnitude) prev = p end
+    check("blinkPoints step bound", maxGap <= 8 + 1e-9, maxGap)
+    check("blinkPoints ends at goal", pts[#pts] == Vector3.new(20, 0, 5) and #pts == 4, #pts)
+end
+
 -- Target rank
 do
     local r = Target.rank({ { key = "far", pos = Vector3.new(100, 0, 0) }, { key = "near", pos = Vector3.new(5, 0, 0) }, { key = "prio", pos = Vector3.new(50, 0, 0), priority = 2 } }, Vector3.new(0, 0, 0), 80)

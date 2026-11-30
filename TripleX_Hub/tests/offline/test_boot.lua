@@ -115,6 +115,8 @@ check("StateChanged → inventory", core.inv.snap and core.inv.snap.money == 150
 check("resource have money", core.res.have.money == 1500)
 
 -- Fishing: ไม่มี solver → เริ่มไม่ได้ พร้อมเหตุผล
+local okPl, whyPl = core:startSystem("planting")
+check("durian planting waits for data", okPl == false and tostring(whyPl):find("รอข้อมูล", 1, true) ~= nil, whyPl)
 local okF, whyF = core:startSystem("fishing")
 check("fishing gated without solver", okF == false and tostring(whyF):find("FightSolver", 1, true) ~= nil, whyF)
 
@@ -160,6 +162,28 @@ check("SellAll called", sellAll ~= nil)
 check("SellAll excludes Gold", sellAll and #sellAll.args[2] == 1 and sellAll.args[2][1] == "F7")
 check("stats sold money", core.stats.moneyFromSales == 320, core.stats.moneyFromSales)
 runAsync(function() core:stopSystem("sell") end)
+
+-- โหมดเคลื่อนที่ทุกแบบพาไปถึงถ้วยไกล 60+ stud ได้ และคืน WalkSpeed ของเกม
+do
+    local hum = game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    hum.WalkSpeed = 16
+    for i, mode in ipairs({ "walk", "tween", "pathtween", "blink", "teleport" }) do
+        core.config:set("general.moveMode", mode)
+        core.config:set("general.walkSpeed", mode == "walk" and 40 or 0)
+        local me = core.api.pos()
+        local m = Instance.new("Model") m.Name = "MV" .. i m:SetAttribute("TreeType", "Rubber") m.Parent = OF
+        local sp = part("PromptSpot", me + Vector3.new(60, 0, 20), m)
+        local pr = Instance.new("ProximityPrompt") pr.Name = "LatexPrompt" pr.HoldDuration = 2 pr.MaxActivationDistance = 5 pr.Parent = sp
+        local before = core.stats.gained.latex or 0
+        core:startSystem("latex")
+        __run(25)
+        runAsync(function() core:stopSystem("latex") end)
+        check("move mode " .. mode .. " reaches + collects", (core.stats.gained.latex or 0) == before + 1, core.path.status)
+        check("move mode " .. mode .. " restores WalkSpeed", hum.WalkSpeed == 16, hum.WalkSpeed)
+    end
+    core.config:set("general.moveMode", "walk")
+    core.config:set("general.walkSpeed", 0)
+end
 
 -- Lock conflict: latex + harvest ใช้ character เดียวกัน
 local m2 = Instance.new("Model") m2.Name = "D5599" m2:SetAttribute("TreeType", "Rubber") m2.Parent = OF

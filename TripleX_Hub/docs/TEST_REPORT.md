@@ -5,8 +5,8 @@
 | ชุด | ทำอะไร | ผล |
 |---|---|---|
 | Parse | ทุกไฟล์ใน `src/` (47) + `dist/TripleX_Hub_Ultimate.lua` + ต้นฉบับ ผ่าน parser Luau | ผ่านทั้งหมด |
-| Unit (`tests/offline/test_units.lua`) | Util, State Machine, TaskQueue, MultiTaskController, Inventory (SellQuote/StateChanged payload จริงจาก Spy), กฎป้องกันการขาย, Resource missing (10−3=7), Smart planner, Scheduler.choose, คณิตการขับ, CrabTrapPins, ข้อความ prompt ให้อาหาร, ตรวจติด, Target rank, Config preset/บันทึก/เปลี่ยนชื่อ/ทำสำเนา/ลบ/ส่งออก/นำเข้า/แก้ค่าเสีย, Recovery | 71/71 |
-| Boot + Integration (`tests/offline/test_boot.lua`) | รัน **ไฟล์ build เดียว** บน Roblox mock (เวลาเสมือน) · remote ตอบตาม Spy · ตรวจ: หน้าโหลด→เปิดหน้าต่าง, แท็บ, 15 ระบบ, ViewportFrame+โมเดลตัวละคร, StateChanged→คลัง, Fishing ถูกล็อกพร้อมเหตุผล, Latex/Harvest เดิน+กด prompt+ยืนยัน, Crab ลำดับ Begin→Beat×3→Finish→AfterPull + args, Sell ไม่ขาย Gold + ยอดเงิน, ล็อกทรัพยากร, Stop All, Pause/Resume/Restart, timeout+retry→FAILED, Smart เติมคิว, preset, self test ในเกม 16/16, เกิดใหม่→preview โมเดลเดียว, ปิด Hub→ลบ UI+คืน connection | 49/49 · coroutine error 0 |
+| Unit (`tests/offline/test_units.lua`) | Util, State Machine, TaskQueue, MultiTaskController, Inventory (SellQuote/StateChanged payload จริงจาก Spy), กฎป้องกันการขาย, Resource missing (10−3=7), Smart planner, Scheduler.choose, คณิตการขับ, CrabTrapPins, ข้อความ prompt ให้อาหาร, ตรวจติด, Target rank, Config preset/บันทึก/เปลี่ยนชื่อ/ทำสำเนา/ลบ/ส่งออก/นำเข้า/แก้ค่าเสีย, Recovery | 73/73 |
+| Boot + Integration (`tests/offline/test_boot.lua`) | รัน **ไฟล์ build เดียว** บน Roblox mock (เวลาเสมือน) · remote ตอบตาม Spy · ตรวจ: หน้าโหลด→เปิดหน้าต่าง, แท็บ, 15 ระบบ, ViewportFrame+โมเดลตัวละคร, StateChanged→คลัง, Fishing ถูกล็อกพร้อมเหตุผล, Latex/Harvest เดิน+กด prompt+ยืนยัน, Crab ลำดับ Begin→Beat×3→Finish→AfterPull + args, Sell ไม่ขาย Gold + ยอดเงิน, ล็อกทรัพยากร, Stop All, Pause/Resume/Restart, timeout+retry→FAILED, Smart เติมคิว, preset, โหมดเคลื่อนที่ทั้ง 5 แบบ (walk/tween/pathtween/blink/teleport) ไปถึงเป้า + คืน WalkSpeed, Durian Planting รอข้อมูล, self test ในเกม 16/16, เกิดใหม่→preview โมเดลเดียว, ปิด Hub→ลบ UI+คืน connection | 60/60 · coroutine error 0 |
 | UI regression (`tests/test_ui_regression.py`) | sha ต้นฉบับ, UI_Core = แยกใหม่ตรงทุกไบต์, ต่างจากต้นฉบับเฉพาะ 3 patch, ไม่มีโค้ด Dump/Spy, API UI ครบ, build ฝัง UI_Core | 30/30 |
 
 ## สิ่งที่การทดสอบนี้ไม่ได้พิสูจน์
@@ -21,7 +21,7 @@ Auto Latex Collection · Auto Harvest · Auto Crab Trap · Auto Sell · Resource
 | ระบบ | สถานะ | ขาดอะไร |
 |---|---|---|
 | Auto Fishing | โยน/ปลากิน/ตีเบ็ด ยืนยันแล้ว · **สู้ปลาถูกล็อก** (เริ่มระบบไม่ได้) · มีปุ่มทดสอบโยน | ซอร์ส `Fishing.Minigame` + ส่วนสร้าง args ของ MinigameResult |
-| Auto Durian Planting | เกมไม่มีการปลูกทุเรียน → ทำกับแปลงผัก (prompt + ยืนยัน GardenSync) · ถ้ามีหน้าต่างเลือกเมล็ดจะพักแปลง | Spy `GardenAction` ตอนปลูก/เก็บ |
+| Auto Durian Planting | **รอข้อมูล** (ผู้ใช้ยืนยันว่ามีการปลูกทุเรียนแต่ยังไม่ได้ dump) · เริ่มระบบไม่ได้พร้อมเหตุผล · ปุ่มดูร้านเมล็ดผักยังใช้ได้ | Spy ตอนปลูกทุเรียน + Workspace จุดปลูก |
 | Auto Durian Care & Harvest | นับทุเรียนบนต้น/แจ้งเตือน/เก็บลูกหล่น · **ไม่ปีนสอย** | Spy `DurianClimb` + `SackCatch` |
 | Auto Rubber Tapping | สมัครงาน (prompt) + ติดตามต้นยาง · **ไม่กรีด** | Spy `RubberJob` + ซอร์ส `Orchard.TapMini` |
 | Auto Fish Feeding | ใช้ prompt ของเกม · ความเป็นเจ้าของกระชังอนุมานจากระยะ · ซื้ออาหารไม่ได้ | id สินค้าถุงอาหาร |

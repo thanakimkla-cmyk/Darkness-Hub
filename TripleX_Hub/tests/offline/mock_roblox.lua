@@ -381,6 +381,9 @@ InstMT.__newindex = function(self, k, v)
         return
     end
     if p.__lockRead and k == p.__lockRead then error("read-only " .. k) end
+    -- BasePart: CFrame กับ Position ผูกกันแบบ Roblox
+    if k == "CFrame" and type(v) == "table" and v.Position then p.Position = v.Position end
+    if k == "Position" and type(v) == "table" and v.X and p.CFrame then p.CFrame = CFrame.new(v.X, v.Y, v.Z) end
     local old = p[k]
     p[k] = v
     local ps = rawget(self, "__psig")

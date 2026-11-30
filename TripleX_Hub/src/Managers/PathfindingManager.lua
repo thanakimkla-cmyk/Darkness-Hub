@@ -1,4 +1,6 @@
--- Managers/PathfindingManager: พาตัวละครไปจุดหมาย (เดิน PathfindingService / ทวีนตำแหน่ง) + ตรวจติด + timeout
+-- Managers/PathfindingManager: พาตัวละครไปจุดหมาย + ตรวจติด + timeout
+-- โหมด: walk (PathfindingService + MoveTo · ปรับ WalkSpeed ได้ คืนค่าเดิมเมื่อจบ) · tween (เลื่อนตรงด้วยความเร็วที่ตั้ง)
+--       pathtween (ทวีนตามจุดของ PathfindingService · อ้อมสิ่งกีดขวาง) · blink (วาปสั้นทีละช่วงตามเส้นทางจนถึง) · teleport (วาปครั้งเดียว)
 local req = ...
 local U = req("Core/Util")
 
@@ -11,8 +13,11 @@ P.__index = P
 function P.new(api)
     return setmetatable({
         api = api,
-        mode = "walk",          -- "walk" | "tween"
-        tweenSpeed = 28,        -- stud/วินาที (โหมดทวีน)
+        mode = "walk",          -- "walk" | "tween" | "pathtween" | "blink" | "teleport"
+        tweenSpeed = 28,        -- stud/วินาที (tween / pathtween)
+        walkSpeed = 0,          -- 0 = ใช้ WalkSpeed ของเกม · >0 = ตั้งชั่วคราวระหว่างเดิน
+        blinkStep = 8,          -- stud ต่อการวาป 1 ครั้ง
+        blinkDelay = 0.12,      -- วินาทีระหว่างวาป
         arriveDist = 4,
         stuckTime = 2.5,        -- วินาทีที่ขยับไม่ถึง stuckMove = ติด
         stuckMove = 1.2,
@@ -36,6 +41,75 @@ function P.isStuck(samples, window, minMove, now)
     return false
 end
 
+-- บริสุทธิ์: แบ่งเส้นทาง (จุดต่อจุด) เป็นจุดย่อยห่างไม่เกิน step · ไม่รวมจุดเริ่ม · รวมจุดสุดท้ายเสมอ
+function P.blinkPoints(route, step)
+    local out = {}
+    step = math.max(1, step or 8)
+    for i = 2, #route do
+        local a, b = route[i - 1], route[i]
+        local d = (b - a).Magnitude
+        local n = math.max(1, math.ceil(d / step))
+        for k = 1, n do out[#out + 1] = a + (b - a) * (k / n) end
+    end
+    return out
+end
+
+function P:_route(goal)
+    local root = self.api.hrp()
+    if not root then return nil end
+    local path = PFS:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
+    local ok = pcall(function() path:ComputeAsync(root.Position, goal) end)
+    local pts = { root.Position }
+    if ok and path.Status == Enum.PathStatus.Success then
+        local wps = path:GetWaypoints()
+        for i = 2, #wps do pts[#pts + 1] = wps[i].Position end
+    end
+    if #pts < 2 or (pts[#pts] - goal).Magnitude > 1 then pts[#pts + 1] = goal end
+    return pts
+end
+
+local function placeRoot(root, pos)
+    local rot = root.CFrame - root.CFrame.Position
+    root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0)) * rot
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+end
+
+function P:_blinkTo(goal, token, timeout)
+    local api = self.api
+    local route = self:_route(goal)
+    if not route then return false, "ไม่มีตัวละคร" end
+    local t0 = U.now()
+    for _, pt in ipairs(P.blinkPoints(route, self.blinkStep)) do
+        if token and token.cancelled then return false, "cancelled" end
+        local root = api.hrp()
+        if not root or not api.alive() then return false, "ตัวละครตาย" end
+        placeRoot(root, pt)
+        if U.now() - t0 > timeout then return false, "timeout วาป" end
+        U.sleep(self.blinkDelay, token)
+    end
+    return true
+end
+
+function P:_teleportTo(goal)
+    local root = self.api.hrp()
+    if not root then return false, "ไม่มีตัวละคร" end
+    placeRoot(root, goal)
+    return true
+end
+
+function P:_pathTweenTo(goal, token, timeout)
+    local route = self:_route(goal)
+    if not route then return false, "ไม่มีตัวละคร" end
+    local t0 = U.now()
+    for i = 2, #route do
+        local remain = timeout - (U.now() - t0)
+        if remain <= 0 then return false, "timeout ทวีน" end
+        local ok, why = self:_tweenTo(route[i], token, remain)
+        if not ok then return false, why end
+    end
+    return true
+end
+
 local function leaveSeat(api)
     local h = api.hum()
     if h and h.SeatPart then
@@ -46,6 +120,16 @@ local function leaveSeat(api)
 end
 
 function P:_walkTo(goal, token, timeout)
+    local h = self.api.hum()
+    local oldSpeed = h and h.WalkSpeed
+    if h and U.isFiniteNumber(self.walkSpeed) and self.walkSpeed > 0 then h.WalkSpeed = self.walkSpeed end
+    local ok, a, b = pcall(self._walkInner, self, goal, token, timeout)
+    if h and oldSpeed and h.Parent then h.WalkSpeed = oldSpeed end -- คืนค่าของเกมทุกครั้ง
+    if not ok then return false, tostring(a) end
+    return a, b
+end
+
+function P:_walkInner(goal, token, timeout)
     local api = self.api
     local h, root = api.hum(), api.hrp()
     if not h or not root then return false, "ไม่มีตัวละคร" end
@@ -135,8 +219,17 @@ function P:moveTo(goal, token, opts)
     local old = self.arriveDist
     self.arriveDist = arrive
     local ok, why
-    if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, opts.timeout or 60)
-    else ok, why = self:_walkTo(goal, token, opts.timeout or 60) end
+    local t = opts.timeout or 60
+    if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
+    elseif self.mode == "pathtween" then ok, why = self:_pathTweenTo(goal, token, t)
+    elseif self.mode == "blink" then ok, why = self:_blinkTo(goal, token, t)
+    elseif self.mode == "teleport" then ok, why = self:_teleportTo(goal)
+    else ok, why = self:_walkTo(goal, token, t) end
+    -- ยืนยันจากตำแหน่งจริงหลังเคลื่อนที่ทุกโหมด
+    if ok then
+        local now = api.pos()
+        if not now or (now - goal).Magnitude > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
+    end
     self.arriveDist = old
     self.status = ok and "ถึงแล้ว" or ("ไปไม่ถึง: " .. tostring(why))
     self.lastError = ok and nil or why

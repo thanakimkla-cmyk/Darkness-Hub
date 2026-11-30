@@ -17,7 +17,7 @@
 - **สถิติและประวัติ**: รวม/ต่อระบบ/ประวัติงาน/ข้อผิดพลาด (นับจากค่าที่ server ตอบเท่านั้น)
 - **แจ้งเตือน**: ประวัติ + เปิดปิดรายหมวด + เสียง + ระดับขั้นต่ำ
 - **ตรวจระบบ**: Watchdog, Session, "ตรวจ Remote ทั้งหมดในเกม", "รัน Self Test", รายการข้อมูลที่ยังขาด
-- **ตั้งค่า**: Preset (Fishing / Farming / Harvest / Rubber / Crab Trap / Resource Collection / Custom + ของผู้ใช้) โหลด/บันทึก/ลบ/เปลี่ยนชื่อ/ทำสำเนา/รีเซ็ต/ส่งออก JSON (คลิปบอร์ด)/นำเข้า JSON · วิธีเคลื่อนที่ (walk/tween) · retry/backoff · อัตราอัปเดตแดชบอร์ด · ขนาด UI/ความโปร่ง
+- **ตั้งค่า**: Preset (Fishing / Farming / Harvest / Rubber / Crab Trap / Resource Collection / Custom + ของผู้ใช้) โหลด/บันทึก/ลบ/เปลี่ยนชื่อ/ทำสำเนา/รีเซ็ต/ส่งออก JSON (คลิปบอร์ด)/นำเข้า JSON · วิธีเคลื่อนที่: walk (เดินแบบเกม + ปรับ WalkSpeed ชั่วคราว) / tween (เลื่อนตรง ปรับความเร็ว) / pathtween (เลื่อนตามเส้นทางอ้อมสิ่งกีดขวาง) / blink (วาปสั้นต่อเนื่อง ปรับระยะ/หน่วงได้) / teleport (วาปครั้งเดียว) — ทุกโหมดตรวจตำแหน่งจริงหลังถึง · retry/backoff · อัตราอัปเดตแดชบอร์ด · ขนาด UI/ความโปร่ง
 
 ## ไฟล์ที่ hub เขียน
 `TripleX_Hub/preset_<ชื่อ>.json`, `TripleX_Hub/session.json`, `TripleX_Hub/ui_layout.json` (ถ้า executor มี writefile · ไม่มี = เก็บในหน่วยความจำ แจ้งในแท็บตั้งค่า)

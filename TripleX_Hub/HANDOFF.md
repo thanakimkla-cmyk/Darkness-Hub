@@ -4,8 +4,13 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 71/71, boot+integration 49/49, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 73/73, boot+integration 60/60, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## คำตอบผู้ใช้ (2026-11-30)
+- ระบบปลูกทุเรียน: รอข้อมูลเพิ่ม (มีในเกมจริง) → `planting` ถูกล็อกพร้อมเหตุผล
+- การเคลื่อนที่: ต้องมี tween / เดินแบบเกม (ปรับความเร็วได้ทั้งคู่) / วาปสั้นต่อเนื่อง + วิธีอื่น → เพิ่ม walk, tween, pathtween, blink, teleport
+- ตกปลา: จะส่ง Decompile ของ Fishing.Minigame + FishingController
 
 ## ข้อเท็จจริง (วัดจากไฟล์) vs สมมติฐาน
 - วัด: ลายเซ็น remote ทั้งหมดที่ verified="spy" ใน `src/Core/GameData.lua` · path/attribute ของ prompt/วัตถุ · ค่าคงที่ CageFeed/AutoFish

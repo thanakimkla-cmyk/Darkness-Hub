@@ -122,6 +122,7 @@ D.MISSING = {
     DurianClimbArgs = { value = UNSET, need = "Spy ตอนปีน/สอยทุเรียน (DurianClimb) + โฟลเดอร์ DurianClimbSpots ตอนมีจุดปีน" },
     FruitSellArgs   = { value = UNSET, need = "Spy ตอนขายผลไม้ (QuoteFruit / SellFruit)" },
     GardenPlantArgs = { value = UNSET, need = "Spy ตอนปลูก/เก็บผัก (GardenAction ค่าอื่นนอกจาก Peek)" },
+    DurianPlanting  = { value = UNSET, need = "ผู้ใช้ยืนยันว่ามีการปลูกทุเรียน · ต้องการ Spy ตอนปลูก + Workspace จุดปลูก" },
     FeedBagItemId   = { value = UNSET, need = "id สินค้าถุงอาหารปลาใน ShopCatalog (Spy ตอนซื้อ)" },
     BoatSteering    = { value = UNSET, need = "วิธีเลี้ยวเรือ/รถ: VehicleControl ไม่มีคีย์เลี้ยวใน Spy → ต้องดู BikeDriver/BoatController" },
 }

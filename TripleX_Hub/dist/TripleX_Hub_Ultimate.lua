@@ -335,8 +335,10 @@ local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
 
+-- ผู้ใช้ตอบ (2026-11-30): ในเกมมีการปลูกทุเรียนจริง แต่ยังไม่ได้ dump → ระบบรอข้อมูล (available = false)
+-- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
-    id = "planting", name = "Auto Planting (สวนผัก · ไม่มีทุเรียนให้ปลูก)", category = "land", order = 5,
+    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { blockSec = 120 },
     status = "-",
@@ -354,6 +356,12 @@ function S.plotPrompts()
         end
     end
     return out
+end
+
+S.WAITING_FOR = "Spy ตอนปลูกทุเรียน 1 ต้น (remote + args) และ Workspace ของจุดปลูก/เมล็ด"
+
+function S.available(ctx)
+    return false, "รอข้อมูลการปลูกทุเรียน: " .. S.WAITING_FOR
 end
 
 local function gardenKey(g)
@@ -1525,7 +1533,7 @@ Core.SYSTEM_FILES = {
 }
 
 local GENERAL_DEFAULTS = {
-    moveMode = "walk", tweenSpeed = 28, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
+    moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
     notifySound = true, notifyMinLevel = "Info", retryLimit = 3, backoff = 3,
     notifyCats = { system = true, task = true, resource = true, harvest = true, fuel = true, switch = true, error = true, recovery = true },
 }
@@ -1607,8 +1615,12 @@ end
 
 function Core:applyGeneral()
     local g = self.config.data.general or GENERAL_DEFAULTS
-    self.path.mode = g.moveMode == "tween" and "tween" or "walk"
-    self.path.tweenSpeed = U.clamp(tonumber(g.tweenSpeed) or 28, 8, 80)
+    local modes = { walk = true, tween = true, pathtween = true, blink = true, teleport = true }
+    self.path.mode = modes[g.moveMode] and g.moveMode or "walk"
+    self.path.tweenSpeed = U.clamp(tonumber(g.tweenSpeed) or 28, 8, 200)
+    self.path.walkSpeed = U.clamp(tonumber(g.walkSpeed) or 0, 0, 100)
+    self.path.blinkStep = U.clamp(tonumber(g.blinkStep) or 8, 2, 60)
+    self.path.blinkDelay = U.clamp(tonumber(g.blinkDelay) or 0.12, 0.03, 2)
     self.mtc.maxConcurrent = U.clamp(math.floor(tonumber(g.maxConcurrent) or 2), 1, 6)
     self.recovery.retryLimit = U.clamp(math.floor(tonumber(g.retryLimit) or 3), 0, 20)
     self.recovery.backoff = U.clamp(tonumber(g.backoff) or 3, 0.5, 60)
@@ -2128,6 +2140,7 @@ D.MISSING = {
     DurianClimbArgs = { value = UNSET, need = "Spy ตอนปีน/สอยทุเรียน (DurianClimb) + โฟลเดอร์ DurianClimbSpots ตอนมีจุดปีน" },
     FruitSellArgs   = { value = UNSET, need = "Spy ตอนขายผลไม้ (QuoteFruit / SellFruit)" },
     GardenPlantArgs = { value = UNSET, need = "Spy ตอนปลูก/เก็บผัก (GardenAction ค่าอื่นนอกจาก Peek)" },
+    DurianPlanting  = { value = UNSET, need = "ผู้ใช้ยืนยันว่ามีการปลูกทุเรียน · ต้องการ Spy ตอนปลูก + Workspace จุดปลูก" },
     FeedBagItemId   = { value = UNSET, need = "id สินค้าถุงอาหารปลาใน ShopCatalog (Spy ตอนซื้อ)" },
     BoatSteering    = { value = UNSET, need = "วิธีเลี้ยวเรือ/รถ: VehicleControl ไม่มีคีย์เลี้ยวใน Spy → ต้องดู BikeDriver/BoatController" },
 }
@@ -3126,7 +3139,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "เฉพาะกระชังใกล้ของเรา", base .. "onlyNearMyCages", "ใช้ตำแหน่ง MyCagePrompts เป็นตัวกรอง (สมมติฐาน: prompt ใกล้กระชังเรา = กระชังเรา)")
         K:slider(sec, "รัศมีกระชังของเรา (stud)", base .. "ownRadius", 10, 300, 10)
     elseif id == "planting" then
-        sec:Paragraph({ Title = "หมายเหตุ", Content = "เกมนี้ไม่มีการปลูกทุเรียน · ระบบนี้ทำกับแปลงผักของผู้เล่นแทน" })
+        sec:Paragraph({ Title = "รอข้อมูล", Content = "ยังไม่มีข้อมูลการปลูกทุเรียนใน dump · ต้องการ: " .. sys.WAITING_FOR })
         sec:Button({ Name = "ดูร้านเมล็ด (GardenAction Peek)", Callback = function()
             local ok, msg = sys.peekShop(core.ctx)
             core.notify(ok and "Info" or "Error", "ร้านเมล็ดผัก", msg, { dur = 10 })
@@ -3347,8 +3360,12 @@ end })
 sP:Paragraph({ Title = "ที่เก็บ", Content = ("โหมด %s · โฟลเดอร์ %s"):format(core.config.mode, core.config.mode == "folder" and "TripleX_Hub/" or "(root/หน่วยความจำ)") })
 
 local sG = tSet:Section({ Name = "ทั่วไป", Side = "Right", Icon = "sliders" })
-K:dropdown(sG, "วิธีเคลื่อนที่", "general.moveMode", { "walk", "tween" }, "walk = PathfindingService + MoveTo · tween = เลื่อนตำแหน่งตรง")
-K:slider(sG, "ความเร็ว tween (stud/วิ)", "general.tweenSpeed", 8, 80, 2)
+K:dropdown(sG, "วิธีเคลื่อนที่", "general.moveMode", { "walk", "tween", "pathtween", "blink", "teleport" },
+    "walk = เดินแบบเกม (Pathfinding) · tween = เลื่อนตรง · pathtween = เลื่อนตามเส้นทางอ้อมสิ่งกีดขวาง · blink = วาปสั้นต่อเนื่องจนถึง · teleport = วาปครั้งเดียว")
+K:slider(sG, "ความเร็วเดิน WalkSpeed (0 = ค่าของเกม)", "general.walkSpeed", 0, 100, 1, "ตั้งชั่วคราวระหว่างระบบพาเดิน แล้วคืนค่าเดิม")
+K:slider(sG, "ความเร็ว tween / pathtween (stud/วิ)", "general.tweenSpeed", 8, 200, 2)
+K:slider(sG, "ระยะวาปต่อครั้ง (stud)", "general.blinkStep", 2, 60, 1)
+K:slider(sG, "หน่วงระหว่างวาป (วิ)", "general.blinkDelay", 0.03, 2, 0.01)
 K:slider(sG, "ลองใหม่เมื่อผิดพลาด (ครั้ง)", "general.retryLimit", 0, 20, 1)
 K:slider(sG, "หน่วงก่อนลองใหม่ (วิ)", "general.backoff", 1, 30, 1)
 K:slider(sG, "อัปเดตแดชบอร์ด (ครั้ง/วิ)", "general.dashboardRate", 0.25, 4, 0.25)
@@ -3994,7 +4011,9 @@ end
 return N
 end
 __MODS['Managers/PathfindingManager'] = function(...)
--- Managers/PathfindingManager: พาตัวละครไปจุดหมาย (เดิน PathfindingService / ทวีนตำแหน่ง) + ตรวจติด + timeout
+-- Managers/PathfindingManager: พาตัวละครไปจุดหมาย + ตรวจติด + timeout
+-- โหมด: walk (PathfindingService + MoveTo · ปรับ WalkSpeed ได้ คืนค่าเดิมเมื่อจบ) · tween (เลื่อนตรงด้วยความเร็วที่ตั้ง)
+--       pathtween (ทวีนตามจุดของ PathfindingService · อ้อมสิ่งกีดขวาง) · blink (วาปสั้นทีละช่วงตามเส้นทางจนถึง) · teleport (วาปครั้งเดียว)
 local req = ...
 local U = req("Core/Util")
 
@@ -4007,8 +4026,11 @@ P.__index = P
 function P.new(api)
     return setmetatable({
         api = api,
-        mode = "walk",          -- "walk" | "tween"
-        tweenSpeed = 28,        -- stud/วินาที (โหมดทวีน)
+        mode = "walk",          -- "walk" | "tween" | "pathtween" | "blink" | "teleport"
+        tweenSpeed = 28,        -- stud/วินาที (tween / pathtween)
+        walkSpeed = 0,          -- 0 = ใช้ WalkSpeed ของเกม · >0 = ตั้งชั่วคราวระหว่างเดิน
+        blinkStep = 8,          -- stud ต่อการวาป 1 ครั้ง
+        blinkDelay = 0.12,      -- วินาทีระหว่างวาป
         arriveDist = 4,
         stuckTime = 2.5,        -- วินาทีที่ขยับไม่ถึง stuckMove = ติด
         stuckMove = 1.2,
@@ -4032,6 +4054,75 @@ function P.isStuck(samples, window, minMove, now)
     return false
 end
 
+-- บริสุทธิ์: แบ่งเส้นทาง (จุดต่อจุด) เป็นจุดย่อยห่างไม่เกิน step · ไม่รวมจุดเริ่ม · รวมจุดสุดท้ายเสมอ
+function P.blinkPoints(route, step)
+    local out = {}
+    step = math.max(1, step or 8)
+    for i = 2, #route do
+        local a, b = route[i - 1], route[i]
+        local d = (b - a).Magnitude
+        local n = math.max(1, math.ceil(d / step))
+        for k = 1, n do out[#out + 1] = a + (b - a) * (k / n) end
+    end
+    return out
+end
+
+function P:_route(goal)
+    local root = self.api.hrp()
+    if not root then return nil end
+    local path = PFS:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
+    local ok = pcall(function() path:ComputeAsync(root.Position, goal) end)
+    local pts = { root.Position }
+    if ok and path.Status == Enum.PathStatus.Success then
+        local wps = path:GetWaypoints()
+        for i = 2, #wps do pts[#pts + 1] = wps[i].Position end
+    end
+    if #pts < 2 or (pts[#pts] - goal).Magnitude > 1 then pts[#pts + 1] = goal end
+    return pts
+end
+
+local function placeRoot(root, pos)
+    local rot = root.CFrame - root.CFrame.Position
+    root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0)) * rot
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+end
+
+function P:_blinkTo(goal, token, timeout)
+    local api = self.api
+    local route = self:_route(goal)
+    if not route then return false, "ไม่มีตัวละคร" end
+    local t0 = U.now()
+    for _, pt in ipairs(P.blinkPoints(route, self.blinkStep)) do
+        if token and token.cancelled then return false, "cancelled" end
+        local root = api.hrp()
+        if not root or not api.alive() then return false, "ตัวละครตาย" end
+        placeRoot(root, pt)
+        if U.now() - t0 > timeout then return false, "timeout วาป" end
+        U.sleep(self.blinkDelay, token)
+    end
+    return true
+end
+
+function P:_teleportTo(goal)
+    local root = self.api.hrp()
+    if not root then return false, "ไม่มีตัวละคร" end
+    placeRoot(root, goal)
+    return true
+end
+
+function P:_pathTweenTo(goal, token, timeout)
+    local route = self:_route(goal)
+    if not route then return false, "ไม่มีตัวละคร" end
+    local t0 = U.now()
+    for i = 2, #route do
+        local remain = timeout - (U.now() - t0)
+        if remain <= 0 then return false, "timeout ทวีน" end
+        local ok, why = self:_tweenTo(route[i], token, remain)
+        if not ok then return false, why end
+    end
+    return true
+end
+
 local function leaveSeat(api)
     local h = api.hum()
     if h and h.SeatPart then
@@ -4042,6 +4133,16 @@ local function leaveSeat(api)
 end
 
 function P:_walkTo(goal, token, timeout)
+    local h = self.api.hum()
+    local oldSpeed = h and h.WalkSpeed
+    if h and U.isFiniteNumber(self.walkSpeed) and self.walkSpeed > 0 then h.WalkSpeed = self.walkSpeed end
+    local ok, a, b = pcall(self._walkInner, self, goal, token, timeout)
+    if h and oldSpeed and h.Parent then h.WalkSpeed = oldSpeed end -- คืนค่าของเกมทุกครั้ง
+    if not ok then return false, tostring(a) end
+    return a, b
+end
+
+function P:_walkInner(goal, token, timeout)
     local api = self.api
     local h, root = api.hum(), api.hrp()
     if not h or not root then return false, "ไม่มีตัวละคร" end
@@ -4131,8 +4232,17 @@ function P:moveTo(goal, token, opts)
     local old = self.arriveDist
     self.arriveDist = arrive
     local ok, why
-    if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, opts.timeout or 60)
-    else ok, why = self:_walkTo(goal, token, opts.timeout or 60) end
+    local t = opts.timeout or 60
+    if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
+    elseif self.mode == "pathtween" then ok, why = self:_pathTweenTo(goal, token, t)
+    elseif self.mode == "blink" then ok, why = self:_blinkTo(goal, token, t)
+    elseif self.mode == "teleport" then ok, why = self:_teleportTo(goal)
+    else ok, why = self:_walkTo(goal, token, t) end
+    -- ยืนยันจากตำแหน่งจริงหลังเคลื่อนที่ทุกโหมด
+    if ok then
+        local now = api.pos()
+        if not now or (now - goal).Magnitude > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
+    end
     self.arriveDist = old
     self.status = ok and "ถึงแล้ว" or ("ไปไม่ถึง: " .. tostring(why))
     self.lastError = ok and nil or why

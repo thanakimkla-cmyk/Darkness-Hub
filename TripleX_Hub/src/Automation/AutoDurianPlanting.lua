@@ -8,8 +8,10 @@ local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
 
+-- ผู้ใช้ตอบ (2026-11-30): ในเกมมีการปลูกทุเรียนจริง แต่ยังไม่ได้ dump → ระบบรอข้อมูล (available = false)
+-- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
-    id = "planting", name = "Auto Planting (สวนผัก · ไม่มีทุเรียนให้ปลูก)", category = "land", order = 5,
+    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { blockSec = 120 },
     status = "-",
@@ -27,6 +29,12 @@ function S.plotPrompts()
         end
     end
     return out
+end
+
+S.WAITING_FOR = "Spy ตอนปลูกทุเรียน 1 ต้น (remote + args) และ Workspace ของจุดปลูก/เมล็ด"
+
+function S.available(ctx)
+    return false, "รอข้อมูลการปลูกทุเรียน: " .. S.WAITING_FOR
 end
 
 local function gardenKey(g)
