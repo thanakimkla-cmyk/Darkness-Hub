@@ -1,0 +1,25 @@
+# HANDOFF — TripleX Hub Ultimate (คนใต้เนทีฟ)
+
+## คำขอ
+MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
+
+## สถานะ
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 71/71, boot+integration 49/49, UI regression 30/30)
+- **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## ข้อเท็จจริง (วัดจากไฟล์) vs สมมติฐาน
+- วัด: ลายเซ็น remote ทั้งหมดที่ verified="spy" ใน `src/Core/GameData.lua` · path/attribute ของ prompt/วัตถุ · ค่าคงที่ CageFeed/AutoFish
+- สมมติฐาน: prompt ให้อาหารที่อยู่ใกล้ `MyCagePrompts` = กระชังเรา · ลำดับเติมน้ำมันรถ (Hose → Refuel) · การเลี้ยวผ่าน VehicleSeat.SteerFloat/ThrottleFloat · ระยะกู้ลอบ 35 stud
+- ขาด (ล็อกฟีเจอร์ไว้): ดู `GameData.MISSING` — FishFightSolver, CancelCastArgs, FeedCageArgs, RubberTapFlow, DurianClimbArgs, FruitSellArgs, GardenPlantArgs, FeedBagItemId, BoatSteering
+
+## จุดเข้า
+- `src/Main.lua` (บูต/แท็บ) · `src/Core/AutoFarmCore.lua` (ศูนย์กลาง) · `src/Core/GameApi.lua` (ชั้นเดียวที่แตะเกม) · `src/Core/GameData.lua` (ค่าที่ขึ้นกับ build) · `src/Automation/*.lua` (ระบบละไฟล์)
+- เพิ่ม solver ตกปลา: `require Automation/AutoFishing` แล้ว `S.setSolver(function(ctx, castId, params, token) return success, inputs, frames end)` · `available()` จะปลดล็อกเอง
+
+## คำสั่ง
+- build: `python3 tools/build.py` · แยก UI ใหม่: `python3 tools/extract_ui.py` · ตรวจทั้งหมด: `./tools/run_tests.sh`
+
+## ขั้นถัดไปเมื่อได้ข้อมูลเพิ่ม
+1. Decompile `PlayerScripts.Fishing.Minigame` + `FishingController` → เขียน FightSolver → เปิด Auto Fishing
+2. Spy: ให้อาหารกระชัง / กรีดยาง 1 ต้น / ปีนสอยทุเรียน / ขายผลไม้ / ปลูก-เก็บผัก / ซื้อถุงอาหาร / ขับเรือเลี้ยว → อัปเดต `GameData` แล้วเปลี่ยนระบบที่เกี่ยวจาก prompt/monitor เป็นทำงานเต็ม
+3. Modules ส่วนที่เหลือ (หลัง `Shared.Config.ClayColors`)
