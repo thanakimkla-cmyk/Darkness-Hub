@@ -14,7 +14,7 @@ local C = req("Automation/Common")
 local SHOP = "fish_market"
 
 local S = {
-    id = "buy", name = "Auto Buy (ซื้อของร้านปลา)", category = "market", order = 16,
+    id = "buy", name = "Auto Buy (ซื้อของร้านปลา)", category = "market", order = 2,
     locks = { "character" }, interval = 30, cycleTimeout = 120, supportsPause = true,
     defaults = { goToShop = true, buyRod = false, maxRodLevel = 3, reserve = 0, maxPerCycle = 10, wants = {} },
     status = "-",

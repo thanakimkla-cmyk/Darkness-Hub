@@ -81,9 +81,111 @@ local function release(api, seat)
     api.fire("VehicleControl", "Brake", true)
 end
 
+-- v4.5: โหมด "push" — ขณะนั่งคนขับ client เป็นเจ้าของฟิสิกส์ยาน → ตั้งทิศ + ความเร็วของชิ้นหลักเองทุกเฟรม (ไม่พึ่งการเลี้ยวของเกมที่ยังไม่ยืนยัน)
+V.mode = "push"       -- "push" | "steer" (ตั้งจาก general.driveMode)
+V.speed = { Boat = 45, Motorbike = 38 }
+
+-- บริสุทธิ์: ความเร็วเป้าหมายตามระยะที่เหลือ (ชะลอเมื่อใกล้)
+function V.pushSpeed(maxSpeed, dist, arrive)
+    local s = maxSpeed
+    if dist < arrive * 4 then s = math.max(8, maxSpeed * dist / (arrive * 4)) end
+    return s
+end
+
+local function rootOf(m, seat)
+    local r = m.PrimaryPart
+    if r and r:IsA("BasePart") then return r end
+    return seat
+end
+
+function V.drivePush(ctx, m, waypoints, token, opt)
+    local api = ctx.api
+    local seat = api.driverSeat(m)
+    if not seat then return false, "ไม่พบที่นั่งคนขับ" end
+    local root = rootOf(m, seat)
+    local arrive = opt.arrive or 12
+    local maxSpeed = opt.speed or V.speed[opt.kind or "Boat"] or 40
+    local samples, t0 = {}, U.now()
+    api.fire("VehicleControl", "Brake", false)
+    for i, goal in ipairs(waypoints) do
+        while true do
+            if token.cancelled then pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) return false, "cancelled" end
+            local h = api.hum()
+            if not h or h.SeatPart ~= seat then return false, "ไม่ได้นั่งที่คนขับแล้ว" end
+            local pos = root.Position
+            local flat = Vector3.new(goal.X - pos.X, 0, goal.Z - pos.Z)
+            local dist = flat.Magnitude
+            if dist <= arrive then break end
+            local dir = flat.Unit
+            local sp = V.pushSpeed(maxSpeed, dist, arrive)
+            pcall(function()
+                local vy = opt.water and 0 or root.AssemblyLinearVelocity.Y
+                root.CFrame = CFrame.lookAt(pos, pos + dir)
+                root.AssemblyLinearVelocity = dir * sp + Vector3.new(0, vy, 0)
+            end)
+            api.fire("VehicleControl", "Throttle", 1)
+            if opt.status then opt.status(("จุด %d/%d · เหลือ %.0f stud · %.0f stud/วิ"):format(i, #waypoints, dist, sp)) end
+            local now = U.now()
+            samples[#samples + 1] = { t = now, pos = pos }
+            if #samples > 120 then table.remove(samples, 1) end
+            local old
+            for k = #samples, 1, -1 do if now - samples[k].t >= (opt.stuckWindow or 5) then old = samples[k] break end end
+            if old and (pos - old.pos).Magnitude < (opt.stuckMove or 3) then
+                pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+                return false, "ติด: ยานไม่ขยับใน " .. (opt.stuckWindow or 5) .. " วิ (ชนสิ่งกีดขวาง/เกยตื้น?)"
+            end
+            if now - t0 > (opt.timeout or 240) then return false, "timeout การขับ" end
+            local fuel = api.vehicleFuel(m)
+            if fuel and fuel <= 0.05 then return false, "น้ำมันหมด" end
+            task.wait(1 / 30)
+        end
+    end
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+    api.fire("VehicleControl", "Throttle", 0)
+    api.fire("VehicleControl", "Brake", true)
+    return true, "ถึงจุดหมาย"
+end
+
+-- ===== ตรวจน้ำมันก่อนออกเดินทาง (Config.Fuel: RIDE_MINUTES.Motorbike=8 · BOAT_MINUTES_V2[level]={2,4,12} เมื่อ attr BoatFuelV2On) =====
+V.FUEL_MINUTES_DEFAULT = { Motorbike = 8, Boat = 10 }
+
+function V.tankMinutes(kind, level)
+    local minutes = V.FUEL_MINUTES_DEFAULT[kind]
+    pcall(function()
+        local RS = game:GetService("ReplicatedStorage")
+        local F = require(RS.Shared.Config.Fuel)
+        if kind == "Motorbike" and type(F.RIDE_MINUTES) == "table" then
+            minutes = tonumber(F.RIDE_MINUTES.Motorbike) or minutes
+        elseif kind == "Boat" and type(F.BOAT_MINUTES_V2) == "table" and RS:GetAttribute(F.BOAT_V2_ATTR or "BoatFuelV2On") == true then
+            minutes = tonumber(F.BOAT_MINUTES_V2[tonumber(level) or 1]) or minutes
+        end
+    end)
+    return minutes
+end
+
+-- บริสุทธิ์: % น้ำมันที่ต้องใช้สำหรับระยะ dist ที่ความเร็ว speed (ถังเต็มวิ่งได้ minutes นาที)
+function V.fuelNeedPct(dist, speed, minutes)
+    if not (minutes and minutes > 0 and speed and speed > 0) then return 0 end
+    return (dist / speed) / (minutes * 60) * 100
+end
+
+-- คืน ok, why · margin = % เผื่อ
+function V.fuelEnough(m, kind, dist, speed, margin)
+    if not m then return true end
+    local f, cap = m:GetAttribute("Fuel"), m:GetAttribute("FuelCapacity")
+    if type(f) ~= "number" or type(cap) ~= "number" or cap <= 0 then return true end
+    local have = f / cap * 100
+    local need = V.fuelNeedPct(dist, speed, V.tankMinutes(kind, m:GetAttribute("BoatLevel"))) + (tonumber(margin) or 15)
+    if have < need then
+        return false, ("น้ำมัน %s ไม่พอ: มี %.0f%% ต้องใช้ ~%.0f%% (ระยะ %.0f stud) · เปิด Auto Refuel หรือเติมก่อน"):format(kind, have, need, dist)
+    end
+    return true
+end
+
 -- ขับไปตามจุด (Vector3 list) · status(text) เรียกทุกครั้งที่สถานะเปลี่ยน · คืน ok, msg
 function V.drive(ctx, m, waypoints, token, opt)
     opt = opt or {}
+    if (opt.mode or V.mode) == "push" then return V.drivePush(ctx, m, waypoints, token, opt) end
     local api = ctx.api
     local seat = api.driverSeat(m)
     if not seat then return false, "ไม่พบที่นั่งคนขับ" end

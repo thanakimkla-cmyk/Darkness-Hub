@@ -7,7 +7,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "boat_nav", name = "Auto Boat Navigation (นำทางเรือ)", category = "vehicle", order = 12,
+    id = "boat_nav", name = "Auto Boat Navigation (นำทางเรือ)", category = "vehicle", order = 2,
     locks = { "character", "boat" }, interval = 2, cycleTimeout = 300, supportsPause = false, oneShot = true,
     defaults = { destination = "Mangrove", customX = 0, customZ = 0, arrive = 14, legLength = 120 },
     status = "-",

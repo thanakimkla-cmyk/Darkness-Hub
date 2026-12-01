@@ -7,7 +7,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "garden", name = "Auto Garden (สวนผัก)", category = "land", order = 6,
+    id = "garden", name = "Auto Garden (สวนผัก)", category = "orchard", order = 3,
     locks = { "character" }, interval = 1.5, cycleTimeout = 60, supportsPause = true,
     defaults = { plant = true, harvest = true, uproot = true, seedId = "", blockSec = 60 },
     status = "-",

@@ -28,7 +28,7 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "sack_catch", name = "Auto Sack Catch (รับทุเรียนด้วยกระสอบ)", category = "land", order = 9,
+    id = "sack_catch", name = "รับทุเรียนด้วยกระสอบ", category = "durian", order = 3,
     locks = {}, interval = 0.5, cycleTimeout = 30, supportsPause = true,
     defaults = { aim = 0.5, autoEquip = true },
     status = "-",

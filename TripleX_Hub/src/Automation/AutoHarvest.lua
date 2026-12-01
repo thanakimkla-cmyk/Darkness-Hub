@@ -5,7 +5,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "harvest", name = "Auto Harvest (เก็บผลไม้หล่น)", category = "land", order = 9,
+    id = "harvest", name = "Auto Harvest (เก็บผลไม้หล่น)", category = "orchard", order = 2,
     locks = { "character" }, interval = 0.5, cycleTimeout = 60, supportsPause = true,
     defaults = { types = { Coconut = true, Durian = true, Palm = true, Sator = true }, maxDistance = 500, blockSec = 45 },
     status = "-",

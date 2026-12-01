@@ -6,7 +6,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "cage", name = "Fish Cage Management (กระชัง)", category = "sea", order = 3,
+    id = "cage", name = "Fish Cage Management (กระชัง)", category = "fish", order = 4,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { autoLoad = true, notifyFull = true, notifyReady = true, minReady = 1 },
     status = "-",

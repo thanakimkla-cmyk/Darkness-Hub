@@ -4,8 +4,26 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 78/78, boot+integration 60/60, orchard 17/17, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 119/119, boot+integration 60/60, orchard 17/17, flows 24/24, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## v4.5 (2026-12-01) — คำขอชุดใหญ่ 12 ข้อ (spy_1201_085627 + Spy 09:22 + รูป 9 รูป)
+| ข้อ | ทำแล้ว | ไฟล์ | ยืนยันด้วย |
+|---|---|---|---|
+| กรีดยางครบโควตา → เลิกงาน → สมัครใหม่วน | prompt โต๊ะ (JOB_RUBBER_QUIT) · สำรองปุ่ม HUD "เลิกงาน" · ยืนยัน attr Job + event Paid · รอ 65–90 วิ (กัน GUARD.BOT.CHAIN) | AutoRubberTapping | test_flows |
+| ตกปลาใช้ได้จริง | จุด raft (Marker_FishingHole ของแพ) / sea (Marker_BoatPost → CallVehicle Boat → ขึ้น → ขับ push ไป OpenSea → ลงยืน) · ถือเบ็ดให้ (RodId/RodLevel) · GreatCatchChoice Keep | AutoFishing, Equip, Plot, VehicleDriver | parse + boot (การขับเรือยังไม่ได้ทดสอบในเกม) |
+| ขโมยขี้ยาง | เปลี่ยนชื่อ · หลบสายตาคนเฝ้า (fov 110 / 60 stud / กลางคืน 35) · ออกจากป่ายาง · ซ่อนจนดาวหาย (sea/under/custom/none) | AutoLatexCollection, LawEscape | unit + boot |
+| รวมแท็บตามงาน | category ใหม่: fish/rubber/durian/palm/orchard/vehicle/market/safety/core | Main.lua + ทุกระบบ | ui regression + boot |
+| ดูแลกระชังครบวงจร | ว่าง → ตกที่แพ → เท (BUCKET_POURED_CAGE) → FeedCage(plot,cage) ทุก 185 วิ → อาหารหมดซื้อ feed_bag → ปลาโต → ขนขึ้นรถ → ขาย | CageLoop | unit nextStep + test_flows (feed) |
+| ขโมยปาล์ม | ขี่รถมา · StartCut → cutTime → FinishCut → PickUpFruit → PutInBasket · ขี่รถหนีกลับแปลง · ซ่อนจนดาวหาย | PalmSteal | test_flows (ไม่ใช้รถ) |
+| มินิเกมดิ้นหลุด | อ่าน PlayerGui.CuffPullGui หาเข็ม/ช่องเขียว แล้วกดปุ่ม "ดิ้น" ของเกม (ทดลอง · ชื่อ GUI เป็นสมมติฐาน) | LawEscape, LawGuard | unit cuffInZone เท่านั้น |
+| บูสต์รถ/เรือ | แท็บตั้งค่า → รถ / เรือ (เฉพาะยานของเรา · ตอนกดคันเร่ง) + ความเร็วขับอัตโนมัติ | SpeedBoost, AutoFarmCore | unit boosted |
+| รอบขายปลาครบวงจร | ตกบนเรือ → เทลงลัง → ลังถึงเกณฑ์ → ขับกลับจุดจอดที่บันทึก → BoatCrate Lift → SellAll | SellLoop | unit shouldSell (ต้องกดบันทึกจุดจอดในเกมก่อน) |
+| อัปแพ + จังหวะราคา | UpgradeRaft เมื่อเงิน ≥ nextCost+สำรอง · ขายเมื่อ price/plain ≥ เกณฑ์ | RaftUpgrade, AutoSell | test_flows + unit |
+| เช็กน้ำมันก่อนเดินทาง | Config.Fuel RIDE_MINUTES / BOAT_MINUTES_V2 → % ที่ต้องใช้ + เผื่อ | VehicleDriver.fuelEnough | unit |
+| หลบหมาเฝ้าสวน | ข้ามต้นที่ Dog_ อยู่ใกล้ · รอหมาไปก่อนปีน ≤ 20 วิ | AutoDurianClimb | parse + boot |
+
+ยังไม่ยืนยัน (ต้องเทสในเกม/ขอ dump): การขับแบบ push (ตั้ง AssemblyLinearVelocity) server ยอมไหม · ชื่อ GUI มินิเกมกุญแจมือ (ต้องการ dump PlayerScripts.CuffPull + ReplicatedStorage.Shared.CuffTug) · พิกัดจุดจอดขายปลา (กดบันทึกเอง) · prompt "ขนไปขาย" ต้องมีรถใกล้กระชัง
 
 ## v4.4.3 (2026-12-01) — ฐานคือ v4.4.2 ที่ผู้ใช้ส่งมา (original/TripleX_Hub_Ultimate_v4_4_2_received.lua · unpack ด้วย tools/unpack_build.py)
 - dump rubber_mini/sack_get/durian_plant 08:03–08:04 ตรวจกับโค้ด v4.4.2: กรีดยาง (TapStart → TapFinish("A"/"B") · โหมดถือ) และกระสอบ (SackCatch ช่วง grade) ตรงกับซอร์สเกม

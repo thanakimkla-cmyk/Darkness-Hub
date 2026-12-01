@@ -38,6 +38,49 @@ function C.candidates(prompts, keyOf, prioOf, api)
     return out
 end
 
+-- กดปุ่ม UI ของเกม (ให้โค้ดเกมทำงานเอง) ผ่าน getconnections / firesignal ของ executor · คืน true ถ้ายิงได้
+function C.activateButton(btn)
+    local fired = false
+    if typeof(getconnections) == "function" then
+        for _, sigName in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down" }) do
+            local okS, sig = pcall(function() return btn[sigName] end)
+            if okS and sig then
+                local okC, conns = pcall(getconnections, sig)
+                if okC and type(conns) == "table" then
+                    for _, c in ipairs(conns) do
+                        local okF = pcall(function()
+                            if type(c.Fire) == "function" then c:Fire() elseif type(c.Function) == "function" then c.Function() end
+                        end)
+                        fired = fired or okF
+                    end
+                end
+            end
+            if fired then break end
+        end
+    end
+    if not fired and typeof(firesignal) == "function" then
+        fired = pcall(firesignal, btn.Activated)
+    end
+    return fired
+end
+
+-- หาปุ่มใน PlayerGui ที่ข้อความมีคำว่า text (ปุ่มที่มองเห็นเท่านั้น)
+function C.findButton(api, text)
+    local pg = api.lp and api.lp:FindFirstChildOfClass("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible and tostring(d.Text):find(text, 1, true) then return d end
+    end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("GuiButton") and d.Visible then
+            for _, l in ipairs(d:GetDescendants()) do
+                if l:IsA("TextLabel") and tostring(l.Text):find(text, 1, true) then return d end
+            end
+        end
+    end
+    return nil
+end
+
 function C.alive(ctx)
     if not ctx.api.inGame then return false, "ไม่ใช่เกมเป้าหมาย (PlaceId ไม่ตรง)", 30 end
     if not ctx.api.alive() then return false, "รอตัวละคร", 2 end

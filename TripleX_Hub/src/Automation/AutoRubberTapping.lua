@@ -34,14 +34,19 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "rubber_tap", name = "Auto Rubber Tapping (งานกรีดยาง)", category = "land", order = 7,
+    id = "rubber_tap", name = "งานกรีดยาง (สมัคร → กรีดครบโควตา → เลิกงานรับเงิน → วนใหม่)", category = "rubber", order = 1,
     locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
-    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
+    defaults = { applyJob = true, quitAtQuota = true, rejoinDelayMin = 65, rejoinDelayMax = 90, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
     status = "-",
     WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
     lastTap = {},
     haltUntil = 0,
     restUntil = 0,
+    rejoinAt = 0,
+    perMinute = nil,
+    lastPaid = nil,
+    rounds = 0,
+    earned = 0,
     lastTapAt = nil,
     lastTapPos = nil,
     events = false,
@@ -148,6 +153,41 @@ function S.apply(ctx, token, jobId)
     return r
 end
 
+-- เลิกงาน: กด prompt โต๊ะ (ActionText = JOB_RUBBER_QUIT ตอนมี Job ตาม RubberJobClient.paintDesk) · สำรอง: ปุ่ม HUD "เลิกงาน" กด 2 ครั้ง
+-- ยืนยันจาก attr Job หาย + event Paid (reason=QUIT, amount)
+function S.quit(ctx, token, jobId, why)
+    local lp = Players.LocalPlayer
+    local since = U.now()
+    local p = S.deskPrompt()
+    local done = false
+    if p then
+        local r = C.usePromptVerified(ctx, token, p, function() return lp:GetAttribute("Job") ~= jobId end,
+            { verifyTimeout = 8, failMsg = "กด prompt โต๊ะแล้ว Job ยังไม่หาย" })
+        done = r.ok
+    end
+    if not done then
+        local btn = C.findButton(ctx.api, "เลิกงาน")
+        if btn then
+            C.activateButton(btn)
+            task.wait(0.4)
+            local btn2 = C.findButton(ctx.api, "เลิกงาน") or btn
+            C.activateButton(btn2)
+            done = U.waitUntil(function() return lp:GetAttribute("Job") ~= jobId end, 6, 0.1, token)
+        end
+    end
+    if not done then return { ok = false, msg = "เลิกงานไม่สำเร็จ (" .. tostring(why) .. ")", wait = 5 } end
+    U.waitUntil(function() return S.lastPaid ~= nil and S.lastPaid.at >= since end, 6, 0.1, token)
+    local paid = (S.lastPaid and S.lastPaid.at >= since) and S.lastPaid.amount or 0
+    local c = ctx.cfg(S.id)
+    local lo = math.max(0, tonumber(c.rejoinDelayMin) or 65)
+    local hi = math.max(lo, tonumber(c.rejoinDelayMax) or 90)
+    S.rejoinAt = U.now() + lo + (hi - lo) * math.random()
+    S.rounds += 1
+    S.earned += paid
+    S.lastTapAt, S.lastTapPos = nil, nil
+    return { ok = true, gained = { wage_baht = paid }, msg = ("เลิกงาน (%s) ได้ ฿%d · รอบที่ %d รวม ฿%d · สมัครใหม่ใน %.0f วิ"):format(tostring(why), paid, S.rounds, S.earned, S.rejoinAt - U.now()), wait = 1 }
+end
+
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
     local api = ctx.api
@@ -158,6 +198,12 @@ function S.cycle(ctx, token)
         if re then
             S.events = true
             api.maid:Give(re.OnClientEvent:Connect(function(kind, info)
+                if kind == "Started" and type(info) == "table" then
+                    S.perMinute = tonumber(info.perMinute) or S.perMinute
+                end
+                if kind == "Paid" and type(info) == "table" then
+                    S.lastPaid = { reason = info.reason, amount = tonumber(info.amount) or 0, at = U.now() }
+                end
                 if kind == "Paid" and type(info) == "table" and info.reason == "FIRED" then
                     S.haltUntil = U.now() + 900
                     S.status = "ถูกไล่ออกจากงานกรีดยาง (Paid reason=FIRED) — หยุด 15 นาที"
@@ -187,10 +233,20 @@ function S.cycle(ctx, token)
 
     local jobId = JC.JOB_ID
     if lp:GetAttribute("Job") ~= jobId then
+        if U.now() < S.rejoinAt then
+            return { ok = true, idle = true, msg = ("รอสมัครใหม่ %.0f วิ (กัน GUARD.BOT.CHAIN) · รอบที่ %d ได้รวม ฿%d"):format(S.rejoinAt - U.now(), S.rounds, S.earned), wait = math.min(10, S.rejoinAt - U.now()) }
+        end
         if not cfg.applyJob then
             return { ok = true, idle = true, msg = 'ยังไม่ได้ทำงานกรีดยาง — เปิด "สมัครงานให้" หรือสมัครเองที่โต๊ะ', wait = 10 }
         end
         return S.apply(ctx, token, jobId)
+    end
+
+    -- กรีดครบโควตาของนาทีนี้ (HUD "4/4") → เลิกงานรับเงิน แล้ววนสมัครใหม่
+    local quota = tonumber(S.perMinute) or tonumber(JC.MIN_TAPS_PER_MINUTE)
+    local tapsNow = tonumber(lp:GetAttribute("JobMinuteTaps")) or 0
+    if cfg.quitAtQuota ~= false and quota and quota > 0 and tapsNow >= quota then
+        return S.quit(ctx, token, jobId, ("ครบ %d/%d"):format(tapsNow, quota))
     end
 
     local char, hum = api.char(), api.hum()

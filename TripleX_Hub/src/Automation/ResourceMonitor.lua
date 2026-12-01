@@ -3,7 +3,7 @@ local req = ...
 local U = req("Core/Util")
 
 local S = {
-    id = "resources", name = "Resource Manager (ทรัพยากร)", category = "core", order = 15,
+    id = "resources", name = "Resource Manager (ทรัพยากร)", category = "core", order = 1,
     locks = {}, interval = 2, cycleTimeout = 15, supportsPause = true,
     defaults = { notifyBucketFull = true, notifyHarvestReady = true, targets = { money = 0, bucket = 0, latexReady = 0 } },
     status = "-",

@@ -8,7 +8,7 @@ local D = req("Core/GameData")
 local C = req("Automation/Common")
 
 local S = {
-    id = "feed", name = "Auto Fish Feeding (ให้อาหารปลา)", category = "sea", order = 4,
+    id = "feed", name = "Auto Fish Feeding (ให้อาหารปลา)", category = "fish", order = 5,
     locks = { "character" }, interval = 10, cycleTimeout = 60, supportsPause = true,
     defaults = { ownRadius = 60, onlyNearMyCages = true },
     status = "-",

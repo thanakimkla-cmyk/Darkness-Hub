@@ -18,6 +18,9 @@ local Resource = req("Managers/ResourceManager")
 local Pathfinding = req("Managers/PathfindingManager")
 local Target = req("Managers/TargetManager")
 local Smart = req("Automation/SmartAutomation")
+local SpeedBoost = req("Managers/SpeedBoost")
+local LawEscape = req("Managers/LawEscape")
+local Vehicle = req("Automation/VehicleDriver")
 
 local Core = {}
 Core.__index = Core
@@ -28,11 +31,13 @@ Core.SYSTEM_FILES = {
     "Automation/AutoHarvest", "Automation/AutoCrabTrap", "Automation/AutoVehicleRoute", "Automation/AutoBoatNavigation",
     "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor", "Automation/AutoGarden", "Automation/AutoBasket",
     "Automation/AutoCoconutClimb", "Automation/AutoDurianClimb", "Automation/AutoBuy", "Automation/AutoDaily", "Automation/AutoSackCatch",
+    "Automation/CageLoop", "Automation/PalmSteal", "Automation/LawGuard", "Automation/SellLoop", "Automation/RaftUpgrade",
 }
 
 local GENERAL_DEFAULTS = {
     moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, jitter = 0.25, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
     notifySound = true, notifyMinLevel = "Info", retryLimit = 3, backoff = 3,
+    driveMode = "push", driveSpeedBoat = 45, driveSpeedBike = 38, boostBoat = 0, boostBike = 0,
     notifyCats = { system = true, task = true, resource = true, harvest = true, fuel = true, switch = true, error = true, recovery = true },
 }
 
@@ -54,15 +59,17 @@ local function enableOnly(ids)
 end
 
 Core.PRESETS = {
-    Fishing = enableOnly({ "fishing", "cage", "feed", "sell", "refuel", "resources" }),
-    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "resources" }),
-    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "latex", "resources" }),
-    -- งานกรีดยาง (Job) กับเคาะถ้วยสวน (latex) เปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
+    Fishing = enableOnly({ "fishing", "cage_loop", "sell", "refuel", "law", "resources" }),
+    ["Fishing Sea Loop"] = enableOnly({ "sell_loop", "refuel", "law", "resources" }),
+    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "law", "resources" }),
+    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "law", "resources" }),
+    -- งานกรีดยาง (Job) กับขโมยขี้ยางเปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
     Rubber = enableOnly({ "rubber_tap", "resources" }),
-    ["Orchard Rubber Cups"] = enableOnly({ "latex", "basket", "resources" }),
+    ["Steal Latex"] = enableOnly({ "latex", "law", "resources" }),
+    ["Steal Palm"] = enableOnly({ "palm", "law", "refuel", "resources" }),
     Garden = enableOnly({ "garden", "resources" }),
     ["Crab Trap"] = enableOnly({ "crab", "sell", "resources" }),
-    ["Resource Collection"] = enableOnly({ "latex", "harvest", "crab", "sell", "resources" }),
+    ["Resource Collection"] = enableOnly({ "harvest", "crab", "sell", "resources" }),
     Custom = function(t) return t end,
 }
 
@@ -99,7 +106,9 @@ function Core.new(opts)
         api = self.api, path = self.path, target = self.target, inv = self.inv, res = self.res, mtc = self.mtc,
         stats = self.stats, notify = self.notify,
         cfg = function(id) return self.config.data.systems[id] or {} end,
+        cfgSet = function(path, v) self.config:set("systems." .. path, v) end,
     }
+    self.speedBoost = SpeedBoost.new(self.api)
     self.tm = TaskManager.new({
         mtc = self.mtc, stats = self.stats, recovery = self.recovery, ctx = self.ctx,
         notify = function(kind, title, msg) self.notify(kind, title, msg, { category = (kind == "Error") and "error" or "system" }) end,
@@ -131,11 +140,19 @@ function Core:applyGeneral()
     for k, v in pairs(g.notifyCats or {}) do self.notifier.enabled[k] = v ~= false end
     local sm = self.config.data.smart or {}
     self.scheduler.maxActive = U.clamp(math.floor(tonumber(sm.maxActive) or 2), 1, 4)
+    -- ยานพาหนะ: โหมดขับ (push = ตั้งความเร็วตรง · steer = บังคับตามเกม) + ความเร็ว + บูสต์ตอนขับเอง
+    Vehicle.mode = g.driveMode == "steer" and "steer" or "push"
+    Vehicle.speed.Boat = U.clamp(tonumber(g.driveSpeedBoat) or 45, 10, 150)
+    Vehicle.speed.Motorbike = U.clamp(tonumber(g.driveSpeedBike) or 38, 10, 150)
+    self.speedBoost.speed.Boat = U.clamp(tonumber(g.boostBoat) or 0, 0, 200)
+    self.speedBoost.speed.Motorbike = U.clamp(tonumber(g.boostBike) or 0, 0, 200)
 end
 
 function Core:start()
     self.hooked = self.api.startListening()
     self.session:start()
+    self.speedBoost:start(self.maid)
+    LawEscape.startCuff(self.api, self.maid)
     self.scheduler:addTicker("resources", 2, function() self.res:update() end)
     self.scheduler:addTicker("smart", 3, function() Smart.tick(self) end)
     self.scheduler:addTicker("watchdog", 3, function() self.watchdog:step() end)

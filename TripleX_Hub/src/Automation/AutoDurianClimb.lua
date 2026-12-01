@@ -10,6 +10,7 @@
 local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
 
 local RunService = game:GetService("RunService")
 local RS = game:GetService("ReplicatedStorage")
@@ -18,9 +19,9 @@ local CAS = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 
 local S = {
-    id = "durian_climb", name = "Auto Durian Climb (ปีนสอยทุเรียน · ทดลอง)", category = "land", order = 6,
+    id = "durian_climb", name = "ขโมยทุเรียน: ปีนสอย (หลบหมาเฝ้าสวน · ทดลอง)", category = "durian", order = 2,
     locks = { "character" }, interval = 3, cycleTimeout = 170, supportsPause = true,
-    defaults = { maxDistance = 400, blockSec = 90, climbTimeout = 110, minFruit = 1, allowGroundThrow = false, reachMargin = 0.9 },
+    defaults = { maxDistance = 400, blockSec = 90, climbTimeout = 110, minFruit = 1, allowGroundThrow = false, reachMargin = 0.9, dogAvoid = true, dogRadius = 25 },
     status = "-",
     WAITING_FOR = "Spy ตอนใช้กระสอบ (SackCatch) + วิธีได้ attr SackAuto · ยืนยันในเกมว่า Humanoid:Move / ปุ่ม E จำลองได้",
 }
@@ -377,10 +378,18 @@ function S.cycle(ctx, token)
     local list = spots(sh, scfg.minFruit)
     if #list == 0 then return { ok = true, idle = true, msg = "ไม่มีต้นที่พร้อมปีน (FruitCount>0 และ prompt เปิด)", wait = 12 } end
     local prompts, treeOf = {}, {}
+    local dogSkip = 0
     for _, e in ipairs(list) do
-        prompts[#prompts + 1] = e.prompt
-        treeOf[e.prompt] = e.tree
+        -- หลบหมาเฝ้าสวน (Workspace.OrchardOwners.Dog_* · Config.DurianClimb.Guard.FALL_ON_HIT = โดนแล้วตกจากต้น)
+        local pp = api.promptPos(e.prompt)
+        if scfg.dogAvoid ~= false and pp and L.nearestDog(pp, scfg.dogRadius or 25) then
+            dogSkip += 1
+        else
+            prompts[#prompts + 1] = e.prompt
+            treeOf[e.prompt] = e.tree
+        end
     end
+    if #prompts == 0 then return { ok = true, idle = true, msg = ("ทุกต้นมีหมาเฝ้าอยู่ใกล้ (%d ต้น) · รอหมาเดินไป"):format(dogSkip), wait = 8 } end
     local cands = C.candidates(prompts, function(p) return "durian:" .. treeOf[p].Name end, function(p) return tonumber(treeOf[p]:GetAttribute("FruitCount")) or 0 end, api)
     local t = ctx.target:pick(S.id, cands, api.pos(), scfg.maxDistance)
     if not t then return { ok = true, idle = true, msg = "ไม่มีต้นในระยะ", wait = 8 } end
@@ -392,6 +401,13 @@ function S.cycle(ctx, token)
     local okM, whyM = ctx.path:approachPrompt(prompt, token, 45)
     if not okM then ctx.target:block(t.key, scfg.blockSec) return { ok = false, msg = "ไปไม่ถึง: " .. tostring(whyM) } end
 
+    if scfg.dogAvoid ~= false then
+        local mePos = api.pos()
+        if mePos and L.nearestDog(mePos, scfg.dogRadius or 25) then
+            local clear = U.waitUntil(function() local p2 = api.pos() return p2 and not L.nearestDog(p2, scfg.dogRadius or 25) end, 20, 0.5, token)
+            if not clear then ctx.target:block(t.key, scfg.blockSec) return { ok = false, msg = "หมาเฝ้าสวนอยู่ใกล้ต้น ไม่ปีน" } end
+        end
+    end
     local r = C.usePromptVerified(ctx, token, prompt, function() return char:GetAttribute("DurianClimb") == true end, {
         verifyTimeout = 6, okMsg = "เริ่มปีน " .. tree.Name,
         failMsg = "กดแล้วแต่เซิร์ฟเวอร์ไม่ตั้ง DurianClimb (ไกลเกิน/มือไม่ว่าง/cooldown/ต้นถูกจอง?)",

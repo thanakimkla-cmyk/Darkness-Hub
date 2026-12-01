@@ -6,7 +6,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "crab", name = "Auto Crab Trap (ลอบปู)", category = "sea", order = 10,
+    id = "crab", name = "Auto Crab Trap (ลอบปู)", category = "fish", order = 6,
     locks = { "character", "rod" }, interval = 3, cycleTimeout = 60, supportsPause = true,
     -- Config.CrabTrap: MIN_CATCH=2 · rebaitNear=10 · DEPLOY_REACH=14 · CAPACITY=6 (Modules_05)
     defaults = { minCatch = 2, pullRange = 10, redeploy = true, bait = "Chunk", travel = false },

@@ -9,12 +9,12 @@ local C = req("Automation/Common")
 local Inv = req("Managers/InventoryManager")
 
 local S = {
-    id = "sell", name = "Auto Sell (ขายปลา/ปู)", category = "market", order = 14,
+    id = "sell", name = "Auto Sell (ขายปลา/ปู)", category = "market", order = 1,
     locks = { "character" }, interval = 20, cycleTimeout = 120, supportsPause = true,
     defaults = {
         talkToBuyer = true, minItems = 1, minValue = 0, sellFish = true, sellCrabs = true, skipStolen = true,
         protectMutations = { Gold = true, Rainbow = true }, protectSpecies = {}, protectMinWeight = 0, protectMinPrice = 0, keepPerSpecies = {},
-        triggerBucketFull = true,
+        triggerBucketFull = true, minPriceRatio = 0,
     },
     status = "-",
     lastPlan = nil,
@@ -31,6 +31,19 @@ function S.buyerPrompts()
         if p and p:IsA("ProximityPrompt") then out[#out + 1] = p end
     end
     return out
+end
+
+-- บริสุทธิ์: อัตราราคาเฉลี่ยถ่วงน้ำหนัก (ผลรวม price / ผลรวม plain) · nil ถ้าไม่มี plain
+function S.priceRatio(items)
+    local p, q = 0, 0
+    for _, it in ipairs(items or {}) do
+        if tonumber(it.plain) and it.plain > 0 then
+            p += it.price or 0
+            q += it.plain
+        end
+    end
+    if q <= 0 then return nil end
+    return p / q
 end
 
 function S.rules(cfg)
@@ -67,6 +80,13 @@ function S.cycle(ctx, token)
     local plan = Inv.planSale(items, S.rules(cfg))
     S.lastPlan = plan
     S.status = ("ขายได้ %d ชิ้น ฿%s · ป้องกัน %d"):format(plan.count, U.fmtInt(plan.total), #plan.protected)
+    -- จับจังหวะราคา: อัตรา = ราคาตอนนี้ / ราคาปกติ (price/plain จาก SellQuote) · ต่ำกว่าเกณฑ์ = รอ (ยกเว้นถังเต็ม)
+    local ratio = S.priceRatio(items)
+    local st = ctx.inv.snap
+    local bucketFull = st and st.bucket and st.bucket.cap > 0 and st.bucket.count >= st.bucket.cap
+    if (tonumber(cfg.minPriceRatio) or 0) > 0 and ratio and ratio < cfg.minPriceRatio and not bucketFull then
+        return { ok = true, idle = true, msg = ("ราคาตอนนี้ x%.2f ต่ำกว่าเกณฑ์ x%.2f · รอ"):format(ratio, cfg.minPriceRatio), wait = 60 }
+    end
     if plan.count < cfg.minItems or plan.total < cfg.minValue then
         return { ok = true, idle = true, msg = "ยังไม่ถึงเกณฑ์ขาย (" .. S.status .. ")", wait = cfg.talkToBuyer and 30 or 15 }
     end

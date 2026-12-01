@@ -94,10 +94,13 @@ placeOpts[#placeOpts + 1] = "Custom"
 local statusParas = {}
 local toggles = {}
 
+-- ชื่อไอคอนที่ UI รู้จัก หรืออีโมจิ (≤ 8 ไบต์ UI แสดงตรง)
+local CAT_ICON = { fish = "🎣", rubber = "🌳", durian = "🍈", palm = "🌴", orchard = "🥥", vehicle = "gamepad", market = "shopping-bag", safety = "shield-alert", core = "gauge" }
+
 local function systemSection(page, sys, side)
     local id = sys.id
     local base = "systems." .. id .. "."
-    local sec = page:Section({ Name = sys.name, Side = side, Icon = ({ sea = "navigation", land = "sparkles", vehicle = "gamepad", market = "shopping-bag", core = "gauge" })[sys.category] or "zap" })
+    local sec = page:Section({ Name = sys.name, Side = side, Icon = CAT_ICON[sys.category] or "zap" })
     toggles[id] = K:toggle(sec, "เปิดระบบ", base .. "enabled", nil, function(on)
         if on then
             local ok, why = core:startSystem(id)
@@ -119,6 +122,19 @@ local function systemSection(page, sys, side)
     return sec, base
 end
 
+-- ตัวเลือกที่ซ่อนหลังขโมย/มีดาว (ใช้ร่วม: ขโมยขี้ยาง · ขโมยปาล์ม · หลบตำรวจ)
+local function hideControls(sec, base)
+    K:dropdown(sec, "วิธีซ่อนจนดาวหาย", base .. "hideMode", { "sea", "under", "custom", "none" },
+        "sea = tween ไปลอยเหนือน้ำทะเลเปิด (ไม่จม) · under = tween ลงไปใต้แมพ · custom = พิกัดด้านล่าง · none = ไม่ซ่อน")
+    K:slider(sec, "ความเร็ว tween ไปซ่อน (stud/วิ)", base .. "hideSpeed", 20, 200, 5)
+    K:slider(sec, "รอดาวหายสูงสุด (วิ)", base .. "hideMaxWait", 60, 1800, 30, "Config.Wanted: ดาวลดทีละดวงทุก DECAY_SECONDS=45 วิ ถ้าตำรวจไม่เห็น")
+    K:toggle(sec, "ดาวหายแล้วกลับจุดเดิม", base .. "hideReturn")
+    K:slider(sec, "ความลึกใต้แมพ (Y)", base .. "hideUnderY", -200, -10, 5)
+    K:input(sec, "custom X", base .. "hideX", "0", nil, true)
+    K:input(sec, "custom Y", base .. "hideY", "10", nil, true)
+    K:input(sec, "custom Z", base .. "hideZ", "0", nil, true)
+end
+
 local function systemControls(sec, sys, base)
     local id = sys.id
     if id == "boat_travel" or id == "boat_nav" then
@@ -136,6 +152,13 @@ local function systemControls(sec, sys, base)
             end })
         end
     elseif id == "fishing" then
+        K:dropdown(sec, "จุดตกปลา", base .. "spot", { "raft", "sea", "here" },
+            "raft = เดินไปรูตกปลาบนแพของเรา · sea = ไปจุดจอดเรือ → เรียกเรือ → ขึ้นเรือ → ขับออกทะเลเปิด · here = ตกตรงที่ยืน")
+        K:input(sec, "ทะเลเปิด X", base .. "seaX", "-916", "ค่าเริ่มต้นจาก zone OpenSea ใน dump", true)
+        K:input(sec, "ทะเลเปิด Z", base .. "seaZ", "-1101", nil, true)
+        K:slider(sec, "ระดับเรือที่เรียก", base .. "boatLevel", 1, 3, 1)
+        K:slider(sec, "เผื่อน้ำมันก่อนออกเรือ (%)", base .. "minFuelMargin", 0, 50, 5, "อ่าน Config.Fuel BOAT_MINUTES_V2 คำนวณว่าพอถึงจุดหมาย+เผื่อไหม")
+        K:slider(sec, "แรงโยนที่รูบนแพ", base .. "raftPower", 0.05, 0.5, 0.01, "รูบนแพอยู่ใกล้ตัว โยนเบา")
         sec:Paragraph({ Title = "สู้ปลา", Content = "ใช้ ReelSim ของเกมจำลอง+ตรวจซ้ำก่อนส่ง · ยังไม่ยืนยันกับ server (ดูผลในสถานะ/แจ้งเตือน)" })
         K:slider(sec, "รอเวลาจริงต่อการสู้ (x frames)", base .. "fightPace", 0, 2, 0.1, "1 = รอเท่าเวลาที่ผู้เล่นจริงต้องใช้ · 0 = ส่งทันที (เสี่ยง)")
         K:slider(sec, "ถือ/ปล่อยขั้นต่ำ (step)", base .. "minDwell", 1, 10, 1, "มากขึ้น = สลับน้อยลง/เหมือนคนขึ้น")
@@ -173,6 +196,8 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 30, 200, 5)
         K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
         K:slider(sec, "ผลขั้นต่ำบนต้นก่อนปีน", base .. "minFruit", 1, 10, 1)
+        K:toggle(sec, "หลบหมาเฝ้าสวน", base .. "dogAvoid", "ข้ามต้นที่มีหมา (OrchardOwners Dog_) อยู่ใกล้ · Config.DurianClimb.Guard.FALL_ON_HIT = โดนกัดแล้วตก")
+        K:slider(sec, "ระยะห่างจากหมา (stud)", base .. "dogRadius", 10, 80, 1)
     elseif id == "coconut" then
         sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ใช้ prompt ของเกมเริ่มปีน → ขับตัวละครด้วย Humanoid:Move → TwistBegin/Twist ตามซอร์สเกม · v4.3 ใช้เรขาคณิตต้นจริงจาก CoconutTrunk (ความสูง topS · มุมรอบลำต้น) · ทิศหมุนเรียนรู้เองจากมุมที่เหลือ · ลูกที่บิดหล่นลงพื้นให้ Auto Harvest เก็บ" })
         K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
@@ -181,6 +206,9 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "ลูกขั้นต่ำบนต้นก่อนปีน", base .. "minNuts", 1, 5, 1)
     elseif id == "rubber_tap" then
         K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง · ยืนยันจาก attr Job")
+        K:toggle(sec, "ครบโควตา → เลิกงานรับเงิน → สมัครใหม่", base .. "quitAtQuota", "เกมจ่ายเงินตอนกดเลิกงาน (เช่น 4/4) · ระบบกลับไปจุดสมัครแล้ววนต่อจนกว่าจะปิด")
+        K:slider(sec, "รอก่อนสมัครใหม่: ต่ำสุด (วิ)", base .. "rejoinDelayMin", 0, 600, 5, "Config.RubberJob GUARD.BOT.CHAIN: ทำงานติดกันช่องว่าง < 60 วิ ถือเป็นสัญญาณบอท · ค่าเริ่ม 65–90 วิ")
+        K:slider(sec, "รอก่อนสมัครใหม่: สูงสุด (วิ)", base .. "rejoinDelayMax", 0, 900, 5)
         K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "โหมดถือ: ถือ = TAP.hold + 0.1 + สุ่ม (จำกัดไม่เกิน TAP.stuck-1)")
         K:slider(sec, "มินิเกม: เวลาต่ำสุด (วิ)", base .. "miniMin", 1.2, 10, 0.1, "ขอบล่างจริง = MINI.minSeconds + 0.35 · ค่าเริ่มต้นเป็นค่าที่เลือกเอง (เกมใช้ autoSeconds=2.2)")
         K:slider(sec, "มินิเกม: เวลาสูงสุด (วิ)", base .. "miniMax", 1.2, 20, 0.1, "ไม่เกิน MINI.maxSeconds-1 · เวลาต่างกันทุกต้น")
@@ -190,7 +218,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "รอให้ระยะย้ายต้นอยู่ในเกณฑ์ก่อนกรีด", base .. "hopGuard", "Config.RubberJob.allowedHop = max(16,ความเร็ว)×1.5×วินาที+25 · เกินเกณฑ์ = สัญญาณ bigHops ของ GUARD.BOT (ใช้ร่วมกับโหมด tween/blink/teleport ได้ปลอดภัยขึ้น)")
         K:slider(sec, "พักหลังจบกะ: ต่ำสุด (วิ)", base .. "shiftRestMin", 0, 900, 15, "กันสัญญาณ GUARD.BOT.CHAIN (ทำงานต่อกะติดกันช่องว่าง < 60 วิ)")
         K:slider(sec, "พักหลังจบกะ: สูงสุด (วิ)", base .. "shiftRestMax", 0, 1800, 15)
-        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · ใช้คู่กับ Auto Latex Collection ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
+        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · เปิดพร้อม \"ขโมยขี้ยาง\" ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
     elseif id == "garden" then
         K:toggle(sec, "ปลูก", base .. "plant")
         K:toggle(sec, "เก็บเกี่ยว", base .. "harvest")
@@ -206,6 +234,12 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "เวลาขั้นต่ำอ่านจาก Config.Orchard · ไม่เกิน STALE_AFTER-1")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
         K:slider(sec, "พักถ้วยที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:toggle(sec, "หลบสายตาคนเฝ้าสวน", base .. "guardAvoid", "ข้ามถ้วยที่อยู่ในมุมมอง/ระยะของคนเฝ้า (Config.Orchard Sight fov 110 · range 60 · กลางคืน 35)")
+        K:slider(sec, "ระยะเผื่อจากสายตา (stud)", base .. "guardMargin", 0, 40, 1)
+        K:slider(sec, "ขโมยกี่ถ้วยแล้วออกจากป่ายาง", base .. "stealsPerRun", 1, 10, 1)
+        K:slider(sec, "รัศมีป่ายางที่ต้องออกให้พ้น (stud)", base .. "leaveRadius", 30, 200, 5)
+        K:toggle(sec, "มีดาวแล้วไปซ่อนจนดาวหาย", base .. "escape")
+        hideControls(sec, base)
         sec:Paragraph({ Title = "เงื่อนไขของเกม", Content = "ต้องไม่มี Job · ถือ Rubber Can · Cups < ความจุ · กระป๋องเต็มต้องเทลงตะกร้า (ขั้นเทยังขาดข้อมูล: ใช้พรีเซ็ต dump)" })
     elseif id == "sack_catch" then
         K:slider(sec, "จุดกดในช่วงสีเขียว (0=ท้าย · 1=ต้น)", base .. "aim", 0.1, 0.9, 0.05, "กลางช่วง = 0.5 · ช่วงมาจาก Config.DurianSack.window")
@@ -241,6 +275,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "ไม่ขายของขโมย (stolen)", base .. "skipStolen")
         K:slider(sec, "ขายเมื่อมีอย่างน้อย (ชิ้น)", base .. "minItems", 1, 50, 1)
         K:slider(sec, "ขายเมื่อมูลค่าอย่างน้อย (฿)", base .. "minValue", 0, 20000, 100)
+        K:slider(sec, "จับจังหวะราคา: ขายเมื่อราคา ≥ x เท่าราคาปกติ", base .. "minPriceRatio", 0, 1.5, 0.05, "เทียบ price กับ plain จาก SellQuote · 0 = ขายเลย · ถังเต็มขายทันที")
         K:setInput(sec, "mutation ที่ไม่ขาย", base .. "protectMutations", "คั่นด้วย , เช่น Gold, Rainbow")
         K:setInput(sec, "ชนิดที่ไม่ขาย", base .. "protectSpecies", "เช่น Barramundi, MudCrab")
         K:slider(sec, "ไม่ขายปลาหนัก ≥ (kg, 0=ปิด)", base .. "protectMinWeight", 0, 300, 1)
@@ -271,6 +306,44 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "รับรางวัลรายวัน (Claim)", base .. "claimLogin")
         K:toggle(sec, "รับรางวัลกลุ่ม (GroupClaim)", base .. "claimGroup", "ถ้าไม่ได้อยู่ในกลุ่มของเกม server จะไม่ให้ · ระบบจะพัก 1 ชม. แล้วลองใหม่")
         sec:Paragraph({ Title = "ยังไม่ทำ", Content = "รางวัลเล่นครบเวลา (play) — ล็อกไม่เห็นคำสั่งรับ · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" ในแท็บ Dump & Spy" })
+    elseif id == "cage_loop" then
+        K:toggle(sec, "กระชังว่าง → ตกปลาที่แพมาเติม", base .. "fill")
+        K:slider(sec, "เติมถึงกี่ตัวต่อกระชัง (0 = เต็ม)", base .. "fillTo", 0, 50, 1)
+        K:slider(sec, "เทลงกระชังเมื่อถังมี (ตัว)", base .. "pourAt", 1, 20, 1)
+        K:toggle(sec, "ให้อาหารปลา", base .. "feed")
+        K:slider(sec, "ให้อาหารทุก (วิ)", base .. "feedEvery", 180, 900, 5, "Config.CageFeed.CAGE_COOLDOWN = 180 วิ")
+        K:toggle(sec, "อาหารหมด → ซื้อที่แม่ค้าปลา", base .. "buyFeed")
+        K:slider(sec, "ซื้อครั้งละ (ถุง)", base .. "feedBags", 1, 5, 1)
+        K:toggle(sec, "ปลาโต → ขนขึ้นรถ → ขาย", base .. "sellGrown")
+        K:slider(sec, "ปลาโตขั้นต่ำก่อนขาย", base .. "minReady", 1, 30, 1)
+        sec:Paragraph({ Title = "ใช้ร่วม", Content = "ใช้ตั้งค่าเบ็ด/สู้ปลาจาก \"Auto Fishing\" (บังคับจุด = รูบนแพ) · ขายใช้ตั้งค่า \"Auto Sell\" · อย่าเปิดพร้อม Auto Fishing" })
+    elseif id == "sell_loop" then
+        K:slider(sec, "ขายเมื่อปลาในลังเรือ ≥ (0 = ลังเต็ม)", base .. "crateSellAt", 0, 100, 1)
+        K:slider(sec, "ยกลังสูงสุด", base .. "maxCrates", 1, 6, 1)
+        sec:Button({ Name = "บันทึกจุดจอดขาย = ตำแหน่งเรือตอนนี้", Description = "จอดเรือใกล้แม่ค้าปลาก่อนแล้วกด (ครั้งเดียว)", Callback = function()
+            local ok, msg = sys.recordDock(core.ctx)
+            core.notify(ok and "Success" or "Error", sys.name, tostring(msg))
+        end })
+        sec:Paragraph({ Title = "ลำดับ", Content = "ตกปลาบนเรือที่ทะเลเปิด (ตั้งค่าจาก Auto Fishing) → ถังเต็มเทลงลังเรือ → ลังถึงเกณฑ์ → ขับเรือกลับจุดจอด → ยกลัง → ขาย (Auto Sell) → ออกทะเลต่อ" })
+    elseif id == "palm" then
+        K:slider(sec, "ขโมยต่อรอบ (ลูก)", base .. "perRun", 1, 12, 1, "ตะกร้ารถจุ capacity=6 (Spy)")
+        K:toggle(sec, "ขี่รถมาทำ + ใส่ตะกร้ารถ", base .. "useBike")
+        K:slider(sec, "รถต้องอยู่ใกล้ผลภายใน (stud)", base .. "bikeNear", 10, 120, 5)
+        K:toggle(sec, "หลบสายตาคนเฝ้าสวน", base .. "guardAvoid")
+        K:slider(sec, "ระยะเผื่อจากสายตา (stud)", base .. "guardMargin", 0, 40, 1)
+        K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 100, 3000, 50)
+        K:dropdown(sec, "ขี่รถหนีไปที่", base .. "escapeTo", { "home", "custom" }, "home = จุดจอดรถที่แปลงของเรา · custom = X/Z ด้านล่าง")
+        K:input(sec, "จุดหนี X", base .. "escapeX", "0", nil, true)
+        K:input(sec, "จุดหนี Z", base .. "escapeZ", "0", nil, true)
+        hideControls(sec, base)
+    elseif id == "law" then
+        K:toggle(sec, "มีดาว → ไปซ่อนจนดาวหาย", base .. "autoHide")
+        K:slider(sec, "ซ่อนเมื่อดาว ≥", base .. "minStars", 1, 5, 1)
+        K:toggle(sec, "มินิเกมดิ้นหลุดกุญแจมือ (ทดลอง)", base .. "autoCuff", "กดปุ่ม \"ดิ้น\" ของเกมตอนเข็มอยู่ในโซนเขียว (อ่านจาก CuffPullGui) · ยังไม่ได้ทดสอบในเกม")
+        hideControls(sec, base)
+    elseif id == "raft_upgrade" then
+        K:slider(sec, "เงินสำรองที่ไม่แตะ (฿)", base .. "reserve", 0, 100000, 500)
+        K:slider(sec, "อัปถึงเลเวลสูงสุด", base .. "maxLevel", 1, 10, 1, "จำกัดด้วย maxOpenLevel จาก StateChanged ด้วย")
     elseif id == "resources" then
         K:toggle(sec, "แจ้งเตือนถังเต็ม", base .. "notifyBucketFull")
         K:toggle(sec, "แจ้งเตือนลอบมีของ", base .. "notifyHarvestReady")
@@ -281,12 +354,17 @@ local function systemControls(sec, sys, base)
 end
 
 local grp = window:Group({ Name = "Auto Farm", Short = "ฟาร์ม", Icon = "zap", Category = "ฟาร์ม" })
+-- หน้าละงาน (ระบบที่เป็นงานเดียวกันรวมไว้หน้าเดียว)
 local pages = {
-    { cat = "sea", title = "ทะเล", icon = "navigation" },
-    { cat = "land", title = "บนบก", icon = "sparkles" },
-    { cat = "vehicle", title = "ยานพาหนะ", icon = "gamepad" },
-    { cat = "market", title = "ตลาด", icon = "shopping-bag" },
-    { cat = "core", title = "ทรัพยากร", icon = "gauge" },
+    { cat = "fish", title = "ตกปลา / กระชัง", icon = CAT_ICON.fish },
+    { cat = "rubber", title = "งานยาง", icon = CAT_ICON.rubber },
+    { cat = "durian", title = "งานทุเรียน", icon = CAT_ICON.durian },
+    { cat = "palm", title = "งานปาล์ม", icon = CAT_ICON.palm },
+    { cat = "orchard", title = "มะพร้าว / สวน", icon = CAT_ICON.orchard },
+    { cat = "vehicle", title = "ยานพาหนะ", icon = CAT_ICON.vehicle },
+    { cat = "market", title = "ตลาด / อัปเกรด", icon = CAT_ICON.market },
+    { cat = "safety", title = "หลบตำรวจ", icon = CAT_ICON.safety },
+    { cat = "core", title = "ทรัพยากร", icon = CAT_ICON.core },
 }
 for _, pg in ipairs(pages) do
     local page = grp:Page(pg.title, pg.icon)
@@ -629,6 +707,12 @@ K:slider(sG, "หน่วงก่อนลองใหม่ (วิ)", "gener
 K:slider(sG, "อัปเดตแดชบอร์ด (ครั้ง/วิ)", "general.dashboardRate", 0.25, 4, 0.25)
 K:slider(sG, "สุ่มช่วงรอ ±% (จังหวะไม่สม่ำเสมอ)", "general.jitter", 0, 0.6, 0.05, "สุ่มเวลารอระหว่างรอบงาน · Config.RubberJob.GUARD.BOT ดูความสม่ำเสมอของจังหวะ (SAME_SD 0.05)")
 K:toggle(sG, "เปิดระบบเดิมต่ออัตโนมัติเมื่อรันใหม่", "general.resumeOnLoad", "ตรวจว่าเป็นเกมเดียวกันก่อนเปิดต่อ")
+local sV = tSet:Section({ Name = "รถ / เรือ", Side = "Left", Icon = "gamepad" })
+K:dropdown(sV, "วิธีขับอัตโนมัติ", "general.driveMode", { "push", "steer" }, "push = ตั้งทิศ+ความเร็วตรง (เสถียรกว่า) · steer = บังคับคันเร่ง/เลี้ยวแบบเกม")
+K:slider(sV, "ความเร็วขับเรืออัตโนมัติ (stud/วิ)", "general.driveSpeedBoat", 10, 150, 1)
+K:slider(sV, "ความเร็วขับรถอัตโนมัติ (stud/วิ)", "general.driveSpeedBike", 10, 150, 1)
+K:slider(sV, "บูสต์ความเร็วเรือตอนขับเอง (0 = ปิด)", "general.boostBoat", 0, 200, 1, "ตั้งความเร็วเป้าหมายตอนกดคันเร่ง · เฉพาะเรือของเรา")
+K:slider(sV, "บูสต์ความเร็วรถตอนขับเอง (0 = ปิด)", "general.boostBike", 0, 200, 1, "เร็วเกินไป server อาจดึงกลับ/ตรวจจับ ใช้ค่าพอดี")
 local sU = tSet:Section({ Name = "หน้าต่าง", Side = "Right", Icon = "palette" })
 sU:Slider({ Name = "ขนาด UI", Min = 0.6, Max = 1.5, Step = 0.05, Default = window:GetLayout().user or 1, Callback = function(v) window:SetUserScale(v) end })
 sU:Slider({ Name = "ความโปร่งพื้นหลัง", Min = 0, Max = 0.6, Step = 0.05, Default = window:GetLayout().glass or 0, Callback = function(v) window:SetGlass(v) end })

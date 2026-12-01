@@ -7,7 +7,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "vehicle", name = "Auto Vehicle Route (ขับรถตามเส้นทาง)", category = "vehicle", order = 11,
+    id = "vehicle", name = "Auto Vehicle Route (ขับรถตามเส้นทาง)", category = "vehicle", order = 3,
     locks = { "character", "bike" }, interval = 2, cycleTimeout = 320, supportsPause = false, oneShot = true,
     defaults = { destination = "RubberDesk", route = "", arrive = 10 },
     status = "-",

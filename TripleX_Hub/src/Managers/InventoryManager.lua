@@ -85,7 +85,7 @@ function Inv.normalizeQuote(data)
                     else
                         items[#items + 1] = {
                             kind = "fish", id = it.id, species = it.species, mutation = it.mutation, count = 1,
-                            price = tonumber(it.price) or 0, weight = tonumber(it.weightKg), sex = it.sex,
+                            price = tonumber(it.price) or 0, plain = tonumber(it.plain), weight = tonumber(it.weightKg), sex = it.sex,
                             source = src.kind, boat = src.boat == true,
                         }
                     end

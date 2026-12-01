@@ -9,7 +9,7 @@ local C = req("Automation/Common")
 local H = req("Automation/AutoHarvest")
 
 local S = {
-    id = "durian", name = "Auto Durian Care & Harvest (ทุเรียน)", category = "land", order = 6,
+    id = "durian", name = "ดูแล/เก็บทุเรียน", category = "durian", order = 1,
     locks = { "character" }, interval = 8, cycleTimeout = 60, supportsPause = true,
     defaults = { notifyLarge = true, pickDropped = true, maxDistance = 600 },
     status = "-",

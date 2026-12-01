@@ -13,7 +13,7 @@ local C = req("Automation/Common")
 --   ต้นทุเรียนในซอร์สเป็นต้นของสวน Orchard (tag HarvestTree · Types.Durian.activeTrees=20 · ผู้เล่นไม่ได้ปลูก) → ไม่มีโค้ดปลูกทุเรียนฝั่ง client ให้ทำตาม · ระบบนี้จึงยังปิด (ไม่เดา remote/args)
 -- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
-    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
+    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "durian", order = 4,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { blockSec = 120 },
     status = "-",

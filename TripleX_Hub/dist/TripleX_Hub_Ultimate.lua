@@ -1,4 +1,5 @@
 -- TripleX Hub Ultimate · คนใต้เนทีฟ (PlaceId 129481103505596 · PlaceVersion ที่ใช้ทำ 1653) · single-file build
+-- v4.5: แท็บรวมตามงาน (ตกปลา/ยาง/ทุเรียน/ปาล์ม/สวน/ยานพาหนะ/ตลาด/หลบตำรวจ/ทรัพยากร) · กรีดยาง: ครบโควตา → เลิกงานรับเงิน → รอ → สมัครใหม่วนจนปิด · ตกปลา: ไปรูบนแพ หรือเรียกเรือ → ขับออกทะเลเปิด + ถือเบ็ดให้ · "ขโมยขี้ยาง" หลบคนเฝ้า → ออกจากป่ายาง → ซ่อน (ใต้แมพ/ลอยเหนือทะเล/พิกัดเอง) จนดาวหาย · ใหม่: ดูแลกระชังครบวงจร, ขโมยปาล์ม, หลบตำรวจ+มินิเกมดิ้นหลุด (ทดลอง), รอบขายปลาครบวงจร, อัปเกรดแพ, จับจังหวะราคาขาย, เช็กน้ำมันจาก Config.Fuel, หลบหมาเฝ้าสวน, บูสต์ความเร็วรถ/เรือ · ยังไม่เคยรันในเกม
 -- v4.4.3: กรีดยาง: รอระยะย้ายต้นตาม Config.RubberJob.allowedHop (กันสัญญาณ bigHops) + พักหลังจบกะ (กัน CHAIN) + จุดยืนเทียบแนวราบ · Pathfinding: จุดสุดท้ายต้องเข้าระยะ arrive (เดิมวนจน "ติด") + เวลาต่อจุดตามระยะ · Pause/Resume เปลี่ยนสถานะทันที · Self Test นับระบบจาก SYSTEM_FILES (เดิม 18 ≠ 22 = ไม่ผ่านเสมอ)
 -- v4.4.2: กรีดยางมินิเกม (TapStart → รอ → TapFinish("A|B[:how]") ตาม RubberJobClient/TapMini ใน dump 08:04) · กระสอบ: ถือ Tool Sack ให้ (HarvestTool==TOOL_ID ตาม SackRig.owns) · ปลูกทุเรียน: dump ยืนยันว่าไม่มีโค้ดปลูกทุเรียนฝั่ง client (ระบบยังปิด) · ยังไม่เคยรันในเกม
 -- v4.4.1: แก้ปุ่ม "ดัมพ์ตามชุดที่เลือก" (และดัมพ์ชื่อที่พิมพ์) ค้างทั้งเกม + ไม่ได้ไฟล์ · เขียนไฟล์ทุกหลังจบแต่ละชื่อ · decompile รันในเธรดแยกพร้อม timeout · grep กรองด้วย bytecode ก่อนถอดโค้ด · สแกนชื่อรอบเดียว · ยังไม่เคยรันในเกม
@@ -35,7 +36,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "basket", name = "Auto Basket (ใส่ตะกร้ารถ)", category = "land", order = 10,
+    id = "basket", name = "Auto Basket (ใส่ตะกร้ารถ)", category = "orchard", order = 4,
     locks = { "character" }, interval = 1.5, cycleTimeout = 90, supportsPause = true,
     defaults = { callBike = true, reach = 4 },
     status = "-",
@@ -89,7 +90,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "boat_nav", name = "Auto Boat Navigation (นำทางเรือ)", category = "vehicle", order = 12,
+    id = "boat_nav", name = "Auto Boat Navigation (นำทางเรือ)", category = "vehicle", order = 2,
     locks = { "character", "boat" }, interval = 2, cycleTimeout = 300, supportsPause = false, oneShot = true,
     defaults = { destination = "Mangrove", customX = 0, customZ = 0, arrive = 14, legLength = 120 },
     status = "-",
@@ -231,7 +232,7 @@ local C = req("Automation/Common")
 local SHOP = "fish_market"
 
 local S = {
-    id = "buy", name = "Auto Buy (ซื้อของร้านปลา)", category = "market", order = 16,
+    id = "buy", name = "Auto Buy (ซื้อของร้านปลา)", category = "market", order = 2,
     locks = { "character" }, interval = 30, cycleTimeout = 120, supportsPause = true,
     defaults = { goToShop = true, buyRod = false, maxRodLevel = 3, reserve = 0, maxPerCycle = 10, wants = {} },
     status = "-",
@@ -423,7 +424,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local S = {
-    id = "coconut", name = "Auto Coconut Climb (ปีนมะพร้าว · ทดลอง)", category = "land", order = 7,
+    id = "coconut", name = "Auto Coconut Climb (ปีนมะพร้าว · ทดลอง)", category = "orchard", order = 1,
     locks = { "character" }, interval = 3, cycleTimeout = 160, supportsPause = true,
     defaults = { maxDistance = 400, blockSec = 120, climbTimeout = 70, minNuts = 1 },
     status = "-",
@@ -709,7 +710,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "crab", name = "Auto Crab Trap (ลอบปู)", category = "sea", order = 10,
+    id = "crab", name = "Auto Crab Trap (ลอบปู)", category = "fish", order = 6,
     locks = { "character", "rod" }, interval = 3, cycleTimeout = 60, supportsPause = true,
     -- Config.CrabTrap: MIN_CATCH=2 · rebaitNear=10 · DEPLOY_REACH=14 · CAPACITY=6 (Modules_05)
     defaults = { minCatch = 2, pullRange = 10, redeploy = true, bait = "Chunk", travel = false },
@@ -815,7 +816,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "daily", name = "Auto Daily (รางวัลรายวัน/กลุ่ม)", category = "core", order = 17,
+    id = "daily", name = "Auto Daily (รางวัลรายวัน/กลุ่ม)", category = "core", order = 2,
     locks = {}, interval = 300, cycleTimeout = 40, supportsPause = true,
     defaults = { claimLogin = true, claimGroup = true },
     status = "-",
@@ -890,6 +891,7 @@ __MODS['Automation/AutoDurianClimb'] = function(...)
 local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
 
 local RunService = game:GetService("RunService")
 local RS = game:GetService("ReplicatedStorage")
@@ -898,9 +900,9 @@ local CAS = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 
 local S = {
-    id = "durian_climb", name = "Auto Durian Climb (ปีนสอยทุเรียน · ทดลอง)", category = "land", order = 6,
+    id = "durian_climb", name = "ขโมยทุเรียน: ปีนสอย (หลบหมาเฝ้าสวน · ทดลอง)", category = "durian", order = 2,
     locks = { "character" }, interval = 3, cycleTimeout = 170, supportsPause = true,
-    defaults = { maxDistance = 400, blockSec = 90, climbTimeout = 110, minFruit = 1, allowGroundThrow = false, reachMargin = 0.9 },
+    defaults = { maxDistance = 400, blockSec = 90, climbTimeout = 110, minFruit = 1, allowGroundThrow = false, reachMargin = 0.9, dogAvoid = true, dogRadius = 25 },
     status = "-",
     WAITING_FOR = "Spy ตอนใช้กระสอบ (SackCatch) + วิธีได้ attr SackAuto · ยืนยันในเกมว่า Humanoid:Move / ปุ่ม E จำลองได้",
 }
@@ -1257,10 +1259,18 @@ function S.cycle(ctx, token)
     local list = spots(sh, scfg.minFruit)
     if #list == 0 then return { ok = true, idle = true, msg = "ไม่มีต้นที่พร้อมปีน (FruitCount>0 และ prompt เปิด)", wait = 12 } end
     local prompts, treeOf = {}, {}
+    local dogSkip = 0
     for _, e in ipairs(list) do
-        prompts[#prompts + 1] = e.prompt
-        treeOf[e.prompt] = e.tree
+        -- หลบหมาเฝ้าสวน (Workspace.OrchardOwners.Dog_* · Config.DurianClimb.Guard.FALL_ON_HIT = โดนแล้วตกจากต้น)
+        local pp = api.promptPos(e.prompt)
+        if scfg.dogAvoid ~= false and pp and L.nearestDog(pp, scfg.dogRadius or 25) then
+            dogSkip += 1
+        else
+            prompts[#prompts + 1] = e.prompt
+            treeOf[e.prompt] = e.tree
+        end
     end
+    if #prompts == 0 then return { ok = true, idle = true, msg = ("ทุกต้นมีหมาเฝ้าอยู่ใกล้ (%d ต้น) · รอหมาเดินไป"):format(dogSkip), wait = 8 } end
     local cands = C.candidates(prompts, function(p) return "durian:" .. treeOf[p].Name end, function(p) return tonumber(treeOf[p]:GetAttribute("FruitCount")) or 0 end, api)
     local t = ctx.target:pick(S.id, cands, api.pos(), scfg.maxDistance)
     if not t then return { ok = true, idle = true, msg = "ไม่มีต้นในระยะ", wait = 8 } end
@@ -1272,6 +1282,13 @@ function S.cycle(ctx, token)
     local okM, whyM = ctx.path:approachPrompt(prompt, token, 45)
     if not okM then ctx.target:block(t.key, scfg.blockSec) return { ok = false, msg = "ไปไม่ถึง: " .. tostring(whyM) } end
 
+    if scfg.dogAvoid ~= false then
+        local mePos = api.pos()
+        if mePos and L.nearestDog(mePos, scfg.dogRadius or 25) then
+            local clear = U.waitUntil(function() local p2 = api.pos() return p2 and not L.nearestDog(p2, scfg.dogRadius or 25) end, 20, 0.5, token)
+            if not clear then ctx.target:block(t.key, scfg.blockSec) return { ok = false, msg = "หมาเฝ้าสวนอยู่ใกล้ต้น ไม่ปีน" } end
+        end
+    end
     local r = C.usePromptVerified(ctx, token, prompt, function() return char:GetAttribute("DurianClimb") == true end, {
         verifyTimeout = 6, okMsg = "เริ่มปีน " .. tree.Name,
         failMsg = "กดแล้วแต่เซิร์ฟเวอร์ไม่ตั้ง DurianClimb (ไกลเกิน/มือไม่ว่าง/cooldown/ต้นถูกจอง?)",
@@ -1310,7 +1327,7 @@ local C = req("Automation/Common")
 local H = req("Automation/AutoHarvest")
 
 local S = {
-    id = "durian", name = "Auto Durian Care & Harvest (ทุเรียน)", category = "land", order = 6,
+    id = "durian", name = "ดูแล/เก็บทุเรียน", category = "durian", order = 1,
     locks = { "character" }, interval = 8, cycleTimeout = 60, supportsPause = true,
     defaults = { notifyLarge = true, pickDropped = true, maxDistance = 600 },
     status = "-",
@@ -1389,7 +1406,7 @@ local C = req("Automation/Common")
 --   ต้นทุเรียนในซอร์สเป็นต้นของสวน Orchard (tag HarvestTree · Types.Durian.activeTrees=20 · ผู้เล่นไม่ได้ปลูก) → ไม่มีโค้ดปลูกทุเรียนฝั่ง client ให้ทำตาม · ระบบนี้จึงยังปิด (ไม่เดา remote/args)
 -- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
-    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
+    id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "durian", order = 4,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { blockSec = 120 },
     status = "-",
@@ -1468,7 +1485,7 @@ local D = req("Core/GameData")
 local C = req("Automation/Common")
 
 local S = {
-    id = "feed", name = "Auto Fish Feeding (ให้อาหารปลา)", category = "sea", order = 4,
+    id = "feed", name = "Auto Fish Feeding (ให้อาหารปลา)", category = "fish", order = 5,
     locks = { "character" }, interval = 10, cycleTimeout = 60, supportsPause = true,
     defaults = { ownRadius = 60, onlyNearMyCages = true },
     status = "-",
@@ -1566,11 +1583,16 @@ local U = req("Core/Util")
 local D = req("Core/GameData")
 local C = req("Automation/Common")
 local Reel = req("Automation/ReelSolver")
+local Equip = req("Automation/Equip")
+local Plot = req("Automation/Plot")
+local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "fishing", name = "Auto Fishing (ตกปลา)", category = "sea", order = 2,
+    id = "fishing", name = "Auto Fishing (ตกปลา)", category = "fish", order = 1,
     locks = { "character", "rod" }, interval = 0.6, cycleTimeout = 120, supportsPause = true,
-    defaults = { power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true },
+    -- spot: "raft" = รูตกปลาบนแพเรา (zone RaftHole) · "sea" = ขับเรือไปทะเลเปิด (zone OpenSea) · "here" = ตกตรงที่ยืน
+    defaults = { spot = "raft", seaX = -916, seaZ = -1101, boatLevel = 1, raftPower = 0.05, raftStand = 3.5, seaArrive = 20, minFuelMargin = 15,
+        power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true },
     status = "-",
 }
 
@@ -1612,6 +1634,78 @@ function S.castOnce(ctx, token, cfg)
     return { castId = castId, kind = got.kind, info = got.info, cast = resp.args }
 end
 
+-- ===== ไปจุดตกปลา =====
+local function nearSea(api, cfg)
+    local p = api.pos()
+    return p and U.flatDist(p, Vector3.new(cfg.seaX, 0, cfg.seaZ)) <= (cfg.seaArrive or 20) + 15
+end
+
+-- ยืนข้างรูบนแพ หันเข้าหารู (ด้าน -X ของรู = ฝั่งบ้าน) · คืน ok, why
+function S.goRaft(ctx, token, cfg)
+    local api = ctx.api
+    local hole, why = Plot.marker(api, "FishingHole")
+    if not hole then return false, why end
+    local r = Plot.raft(api)
+    local pivot = r:GetPivot()
+    -- ยืนห่างรูไปทาง -X ของแพ (ฝั่งบ้าน) · +X ของแพ = ทิศออกทะเล (attr Usage ของ Raft)
+    local stand = hole - pivot.RightVector * (tonumber(cfg.raftStand) or 3.5) + Vector3.new(0, 2.5, 0)
+    local me = api.pos()
+    if me and U.flatDist(me, stand) > 3 then
+        S.status = "ไปรูตกปลาที่แพ"
+        local ok, w = ctx.path:moveTo(stand, token, { arrive = 2.5, timeout = 120, flat = true })
+        if not ok then return false, "ไปแพไม่ถึง: " .. tostring(w) end
+    end
+    local root = api.hrp()
+    if root then pcall(function() root.CFrame = CFrame.lookAt(root.Position, Vector3.new(hole.X, root.Position.Y, hole.Z)) end) end
+    return true
+end
+
+-- เรียกเรือที่ท่าแพ → ขึ้น → ตรวจน้ำมัน → ขับออกทะเลเปิด → ลงจากที่นั่งยืนบนเรือ · คืน ok, why
+function S.goSea(ctx, token, cfg)
+    local api = ctx.api
+    if nearSea(api, cfg) and not api.seated() then return true end
+    local boat = api.myVehicle("Boat")
+    if not boat then
+        local post, why = Plot.marker(api, "BoatPost")
+        if not post then return false, why end
+        S.status = "ไปท่าเรือที่แพ"
+        local ok, w = ctx.path:moveTo(post + Vector3.new(0, 2.5, 0), token, { arrive = 6, timeout = 120, flat = true })
+        if not ok then return false, "ไปท่าเรือไม่ถึง: " .. tostring(w) end
+        S.status = "เรียกเรือ"
+        local m, w2 = V.ensureVehicle(ctx, "Boat", token, { level = cfg.boatLevel })
+        if not m then return false, w2 end
+        boat = m
+    end
+    local goal = Vector3.new(cfg.seaX, 1, cfg.seaZ)
+    local from = api.vehiclePos(boat) or api.pos()
+    local okF, whyF = V.fuelEnough(boat, "Boat", U.flatDist(from, goal) + 80, V.speed.Boat, cfg.minFuelMargin)
+    if not okF then return false, whyF end
+    S.status = "ขึ้นเรือ"
+    local okM, whyM = V.mount(ctx, boat, token)
+    if not okM then return false, whyM end
+    api.fire("VehicleControl", "Ground", "water")
+    local out = Plot.seaward(api, 90)
+    local wps = out and { out, goal } or { goal }
+    local okD, msg = V.drive(ctx, boat, wps, token, { kind = "Boat", water = true, arrive = cfg.seaArrive or 20, timeout = 300,
+        status = function(t) S.status = "ขับเรือออกทะเล · " .. t end })
+    if not okD then return false, msg end
+    -- ลงจากที่นั่งคนขับ ยืนบนดาดฟ้า (CastRules ไม่ให้ตกปลาตอนขับ)
+    local h = api.hum()
+    if h and h.SeatPart then
+        h.Sit = false
+        h.Jump = true
+        U.waitUntil(function() return h.SeatPart == nil end, 3, 0.1, token)
+        task.wait(0.5)
+    end
+    return true
+end
+
+function S.ensureSpot(ctx, token, cfg)
+    if cfg.spot == "raft" then return S.goRaft(ctx, token, cfg) end
+    if cfg.spot == "sea" then return S.goSea(ctx, token, cfg) end
+    return true
+end
+
 function S.available(ctx)
     if not ctx.api.inGame then return false, "ไม่ใช่เกมเป้าหมาย" end
     for _, n in ipairs({ "FishCharge", "CastLine", "HookFish", "MinigameResult", "FishingEvent" }) do
@@ -1641,8 +1735,18 @@ function S.cycle(ctx, token)
         if r and r.ok then return { ok = true, msg = ("เทถังลงลัง %s ตัว"):format(tostring(r.args.count)), wait = 0.5 } end
         return { ok = false, msg = "ถังเต็มและเทไม่สำเร็จ: " .. tostring(r and r.key) }
     end
-    local c, why = S.castOnce(ctx, token, cfg)
-    if not c then return { ok = false, msg = why } end
+    local okSpot, whySpot = S.ensureSpot(ctx, token, cfg)
+    if not okSpot then return { ok = false, msg = whySpot, wait = 5 } end
+    local rod, whyRod = Equip.equipRod(api, token)
+    if not rod then return { ok = false, msg = "ถือเบ็ดไม่ได้: " .. tostring(whyRod), wait = 5 } end
+    local castCfg = cfg
+    if cfg.spot == "raft" then castCfg = setmetatable({ power = cfg.raftPower }, { __index = cfg }) end
+    local c, why = S.castOnce(ctx, token, castCfg)
+    if not c then
+        if tostring(why):find("TOO_FAST", 1, true) then api.fire("FishCharge", false) return { ok = true, msg = "โยนเร็วไป (TOO_FAST) รอ", wait = 1.5 } end
+        if tostring(why):find("ROD_NOT_EQUIPPED", 1, true) then Equip.unequip(api) return { ok = false, msg = why, wait = 1 } end
+        return { ok = false, msg = why }
+    end
     if c.kind ~= "Bite" then
         if c.kind == "timeout" and cfg.cancelOnTimeout then api.invoke("CancelCast", 5) end
         return { ok = true, msg = "ไม่มีปลากิน (" .. c.kind .. ")", wait = 0.5 }
@@ -1659,6 +1763,12 @@ function S.cycle(ctx, token)
     if not res then return { ok = false, msg = "MinigameResult: " .. tostring(whyR) } end
     if res.ok and res.key == "FISH_CAUGHT" then
         local f = res.args and res.args.fish or {}
+        -- ปลาหายาก: เกมถาม Keep/Release (FishingEvent Caught มี great.token) → เก็บไว้ (Spy: GreatCatchChoice(id,"Keep",token))
+        local ev = api.fishing.byCast[c.castId]
+        local great = ev and type(ev.info) == "table" and ev.info.great
+        if type(great) == "table" and great.token ~= nil and f.id then
+            api.invoke("GreatCatchChoice", 5, f.id, "Keep", great.token)
+        end
         return { ok = true, msg = ("ได้ %s %.2f kg (%s)"):format(tostring(f.species), tonumber(f.weightKg) or 0, tostring(f.mutation)), gained = { fish = 1 }, wait = 0.6 }
     end
     return { ok = true, msg = "ปลาหลุด: " .. tostring(res.key) .. " · " .. tostring(Reel.lastInfo), wait = 0.6 }
@@ -1684,7 +1794,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "garden", name = "Auto Garden (สวนผัก)", category = "land", order = 6,
+    id = "garden", name = "Auto Garden (สวนผัก)", category = "orchard", order = 3,
     locks = { "character" }, interval = 1.5, cycleTimeout = 60, supportsPause = true,
     defaults = { plant = true, harvest = true, uproot = true, seedId = "", blockSec = 60 },
     status = "-",
@@ -1811,7 +1921,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "harvest", name = "Auto Harvest (เก็บผลไม้หล่น)", category = "land", order = 9,
+    id = "harvest", name = "Auto Harvest (เก็บผลไม้หล่น)", category = "orchard", order = 2,
     locks = { "character" }, interval = 0.5, cycleTimeout = 60, supportsPause = true,
     defaults = { types = { Coconut = true, Durian = true, Palm = true, Sator = true }, maxDistance = 500, blockSec = 45 },
     status = "-",
@@ -1874,6 +1984,7 @@ __MODS['Automation/AutoLatexCollection'] = function(...)
 local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
 
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -1891,9 +2002,12 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "latex", name = "Auto Latex Collection (เคาะขี้ยางจากถ้วย)", category = "land", order = 8,
+    id = "latex", name = "ขโมยขี้ยาง (Steal Latex)", category = "rubber", order = 2,
     locks = { "character" }, interval = 1, cycleTimeout = 90, supportsPause = true,
-    defaults = { maxDistance = 600, blockSec = 60, holdJitter = 0.4, autoEquipCan = true },
+    defaults = { maxDistance = 600, blockSec = 60, holdJitter = 0.4, autoEquipCan = true,
+        guardAvoid = true, guardMargin = 12, stealsPerRun = 1, leaveRadius = 70, escape = true,
+        hideMode = "sea", hideSpeed = 60, hideMaxWait = 600, hideReturn = true, hideUnderY = -40, hideX = 0, hideY = 10, hideZ = 0 },
+    stealCount = 0,
     status = "-",
     WAITING_FOR = "ขั้นเทกระป๋องเต็มลงตะกร้า: dump Orchard.Prompts/BasketRig (พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\")",
 }
@@ -2005,12 +2119,27 @@ function S.cycle(ctx, token)
     local hw = handsWhy(lp, api.char())
     if hw then return { ok = false, msg = hw, wait = 8 } end
 
-    local cands = C.candidates(S.prompts(t.promptName), function(p)
+    -- ไม่เลือกถ้วยที่คนเฝ้าสวนมองเห็น (Config.OrchardOwners.Sight · กลางคืนใช้ nightRange)
+    local prompts = S.prompts(t.promptName)
+    local skipped = 0
+    if cfg.guardAvoid ~= false then
+        L.loadSight()
+        local guards = L.guards()
+        local clock = game:GetService("Lighting").ClockTime
+        local range = (clock < 6 or clock > 18) and L.SIGHT.nightRange or L.SIGHT.range
+        local keep = {}
+        for _, pr in ipairs(prompts) do
+            local pos = api.promptPos(pr)
+            if pos and L.safeFrom(pos, guards, L.SIGHT.fov, range, cfg.guardMargin) then keep[#keep + 1] = pr else skipped += 1 end
+        end
+        prompts = keep
+    end
+    local cands = C.candidates(prompts, function(p)
         local m = p.Parent and p.Parent.Parent
         return "latex:" .. tostring(m and m.Name)
     end, nil, api)
     local pick = ctx.target:pick(S.id, cands, api.pos(), cfg.maxDistance)
-    if not pick then return { ok = true, idle = true, msg = "ไม่มีถ้วยในระยะ", wait = 5 } end
+    if not pick then return { ok = true, idle = true, msg = ("ไม่มีถ้วยที่ปลอดภัยในระยะ (คนเฝ้ามองเห็น %d ถ้วย)"):format(skipped), wait = 4 } end
     local prompt = pick.ref
     local model = prompt.Parent and prompt.Parent.Parent
     if not model then return { ok = false, msg = "ถ้วยหายไป" } end
@@ -2109,12 +2238,33 @@ function S.cycle(ctx, token)
     if t.capacity and cupsAfter >= t.capacity then
         ctx.notify("Warning", S.name, "กระป๋องเต็ม (" .. cupsText(can, t.capacity) .. ") ต้องเทลงตะกร้า", { category = "resource", dedupe = "latex:full" })
     end
-    return done({
+    if conn then conn:Disconnect() conn = nil end
+    S.stealCount += 1
+    local msg = ("ขโมยขี้ยางแล้ว (%s) Cups %d→%d"):format(tostring(f.key), cupsBefore, cupsAfter)
+    -- ขโมยครบรอบ หรือมีดาวแล้ว → ออกจากสวน แล้วซ่อนจนดาวหาย
+    if cfg.escape ~= false and (S.stealCount >= (tonumber(cfg.stealsPerRun) or 1) or L.stars(api) > 0) then
+        S.stealCount = 0
+        S.status = "ออกจากสวนยาง"
+        L.leaveArea(ctx, token, pp, tonumber(cfg.leaveRadius) or 70)
+        U.waitUntil(function() return L.stars(api) > 0 end, 3, 0.1, token)
+        if L.stars(api) > 0 then
+            local okH, whyH = L.hideUntilClear(api, token, {
+                mode = cfg.hideMode, speed = cfg.hideSpeed, maxWait = cfg.hideMaxWait, returnBack = cfg.hideReturn,
+                underY = cfg.hideUnderY, x = cfg.hideX, y = cfg.hideY, z = cfg.hideZ,
+                status = function(tx) S.status = tx end,
+            })
+            msg = msg .. " · " .. tostring(whyH)
+            if not okH then return { ok = false, msg = msg, gained = { latex = 1 } } end
+        else
+            msg = msg .. " · ออกจากสวนแล้ว ไม่มีดาว"
+        end
+    end
+    return {
         ok = true,
-        msg = ("เคาะขี้ยางแล้ว (%s) Cups %d→%d"):format(tostring(f.key), cupsBefore, cupsAfter),
+        msg = msg,
         gained = { latex = 1 },
         wait = 0.4 + math.random() * 0.5,
-    })
+    }
 end
 
 return S
@@ -2130,7 +2280,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "refuel", name = "Auto Refuel (เติมน้ำมัน)", category = "vehicle", order = 13,
+    id = "refuel", name = "Auto Refuel (เติมน้ำมัน)", category = "vehicle", order = 4,
     locks = { "character" }, interval = 15, cycleTimeout = 240, supportsPause = true,
     defaults = { boat = true, bike = false, lowPct = 25, targetPct = 90, maxBottles = 6, notifyLow = true },
     status = "-",
@@ -2281,14 +2431,19 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "rubber_tap", name = "Auto Rubber Tapping (งานกรีดยาง)", category = "land", order = 7,
+    id = "rubber_tap", name = "งานกรีดยาง (สมัคร → กรีดครบโควตา → เลิกงานรับเงิน → วนใหม่)", category = "rubber", order = 1,
     locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
-    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
+    defaults = { applyJob = true, quitAtQuota = true, rejoinDelayMin = 65, rejoinDelayMax = 90, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
     status = "-",
     WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
     lastTap = {},
     haltUntil = 0,
     restUntil = 0,
+    rejoinAt = 0,
+    perMinute = nil,
+    lastPaid = nil,
+    rounds = 0,
+    earned = 0,
     lastTapAt = nil,
     lastTapPos = nil,
     events = false,
@@ -2395,6 +2550,41 @@ function S.apply(ctx, token, jobId)
     return r
 end
 
+-- เลิกงาน: กด prompt โต๊ะ (ActionText = JOB_RUBBER_QUIT ตอนมี Job ตาม RubberJobClient.paintDesk) · สำรอง: ปุ่ม HUD "เลิกงาน" กด 2 ครั้ง
+-- ยืนยันจาก attr Job หาย + event Paid (reason=QUIT, amount)
+function S.quit(ctx, token, jobId, why)
+    local lp = Players.LocalPlayer
+    local since = U.now()
+    local p = S.deskPrompt()
+    local done = false
+    if p then
+        local r = C.usePromptVerified(ctx, token, p, function() return lp:GetAttribute("Job") ~= jobId end,
+            { verifyTimeout = 8, failMsg = "กด prompt โต๊ะแล้ว Job ยังไม่หาย" })
+        done = r.ok
+    end
+    if not done then
+        local btn = C.findButton(ctx.api, "เลิกงาน")
+        if btn then
+            C.activateButton(btn)
+            task.wait(0.4)
+            local btn2 = C.findButton(ctx.api, "เลิกงาน") or btn
+            C.activateButton(btn2)
+            done = U.waitUntil(function() return lp:GetAttribute("Job") ~= jobId end, 6, 0.1, token)
+        end
+    end
+    if not done then return { ok = false, msg = "เลิกงานไม่สำเร็จ (" .. tostring(why) .. ")", wait = 5 } end
+    U.waitUntil(function() return S.lastPaid ~= nil and S.lastPaid.at >= since end, 6, 0.1, token)
+    local paid = (S.lastPaid and S.lastPaid.at >= since) and S.lastPaid.amount or 0
+    local c = ctx.cfg(S.id)
+    local lo = math.max(0, tonumber(c.rejoinDelayMin) or 65)
+    local hi = math.max(lo, tonumber(c.rejoinDelayMax) or 90)
+    S.rejoinAt = U.now() + lo + (hi - lo) * math.random()
+    S.rounds += 1
+    S.earned += paid
+    S.lastTapAt, S.lastTapPos = nil, nil
+    return { ok = true, gained = { wage_baht = paid }, msg = ("เลิกงาน (%s) ได้ ฿%d · รอบที่ %d รวม ฿%d · สมัครใหม่ใน %.0f วิ"):format(tostring(why), paid, S.rounds, S.earned, S.rejoinAt - U.now()), wait = 1 }
+end
+
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
     local api = ctx.api
@@ -2405,6 +2595,12 @@ function S.cycle(ctx, token)
         if re then
             S.events = true
             api.maid:Give(re.OnClientEvent:Connect(function(kind, info)
+                if kind == "Started" and type(info) == "table" then
+                    S.perMinute = tonumber(info.perMinute) or S.perMinute
+                end
+                if kind == "Paid" and type(info) == "table" then
+                    S.lastPaid = { reason = info.reason, amount = tonumber(info.amount) or 0, at = U.now() }
+                end
                 if kind == "Paid" and type(info) == "table" and info.reason == "FIRED" then
                     S.haltUntil = U.now() + 900
                     S.status = "ถูกไล่ออกจากงานกรีดยาง (Paid reason=FIRED) — หยุด 15 นาที"
@@ -2434,10 +2630,20 @@ function S.cycle(ctx, token)
 
     local jobId = JC.JOB_ID
     if lp:GetAttribute("Job") ~= jobId then
+        if U.now() < S.rejoinAt then
+            return { ok = true, idle = true, msg = ("รอสมัครใหม่ %.0f วิ (กัน GUARD.BOT.CHAIN) · รอบที่ %d ได้รวม ฿%d"):format(S.rejoinAt - U.now(), S.rounds, S.earned), wait = math.min(10, S.rejoinAt - U.now()) }
+        end
         if not cfg.applyJob then
             return { ok = true, idle = true, msg = 'ยังไม่ได้ทำงานกรีดยาง — เปิด "สมัครงานให้" หรือสมัครเองที่โต๊ะ', wait = 10 }
         end
         return S.apply(ctx, token, jobId)
+    end
+
+    -- กรีดครบโควตาของนาทีนี้ (HUD "4/4") → เลิกงานรับเงิน แล้ววนสมัครใหม่
+    local quota = tonumber(S.perMinute) or tonumber(JC.MIN_TAPS_PER_MINUTE)
+    local tapsNow = tonumber(lp:GetAttribute("JobMinuteTaps")) or 0
+    if cfg.quitAtQuota ~= false and quota and quota > 0 and tapsNow >= quota then
+        return S.quit(ctx, token, jobId, ("ครบ %d/%d"):format(tapsNow, quota))
     end
 
     local char, hum = api.char(), api.hum()
@@ -2590,7 +2796,7 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "sack_catch", name = "Auto Sack Catch (รับทุเรียนด้วยกระสอบ)", category = "land", order = 9,
+    id = "sack_catch", name = "รับทุเรียนด้วยกระสอบ", category = "durian", order = 3,
     locks = {}, interval = 0.5, cycleTimeout = 30, supportsPause = true,
     defaults = { aim = 0.5, autoEquip = true },
     status = "-",
@@ -2725,12 +2931,12 @@ local C = req("Automation/Common")
 local Inv = req("Managers/InventoryManager")
 
 local S = {
-    id = "sell", name = "Auto Sell (ขายปลา/ปู)", category = "market", order = 14,
+    id = "sell", name = "Auto Sell (ขายปลา/ปู)", category = "market", order = 1,
     locks = { "character" }, interval = 20, cycleTimeout = 120, supportsPause = true,
     defaults = {
         talkToBuyer = true, minItems = 1, minValue = 0, sellFish = true, sellCrabs = true, skipStolen = true,
         protectMutations = { Gold = true, Rainbow = true }, protectSpecies = {}, protectMinWeight = 0, protectMinPrice = 0, keepPerSpecies = {},
-        triggerBucketFull = true,
+        triggerBucketFull = true, minPriceRatio = 0,
     },
     status = "-",
     lastPlan = nil,
@@ -2747,6 +2953,19 @@ function S.buyerPrompts()
         if p and p:IsA("ProximityPrompt") then out[#out + 1] = p end
     end
     return out
+end
+
+-- บริสุทธิ์: อัตราราคาเฉลี่ยถ่วงน้ำหนัก (ผลรวม price / ผลรวม plain) · nil ถ้าไม่มี plain
+function S.priceRatio(items)
+    local p, q = 0, 0
+    for _, it in ipairs(items or {}) do
+        if tonumber(it.plain) and it.plain > 0 then
+            p += it.price or 0
+            q += it.plain
+        end
+    end
+    if q <= 0 then return nil end
+    return p / q
 end
 
 function S.rules(cfg)
@@ -2783,6 +3002,13 @@ function S.cycle(ctx, token)
     local plan = Inv.planSale(items, S.rules(cfg))
     S.lastPlan = plan
     S.status = ("ขายได้ %d ชิ้น ฿%s · ป้องกัน %d"):format(plan.count, U.fmtInt(plan.total), #plan.protected)
+    -- จับจังหวะราคา: อัตรา = ราคาตอนนี้ / ราคาปกติ (price/plain จาก SellQuote) · ต่ำกว่าเกณฑ์ = รอ (ยกเว้นถังเต็ม)
+    local ratio = S.priceRatio(items)
+    local st = ctx.inv.snap
+    local bucketFull = st and st.bucket and st.bucket.cap > 0 and st.bucket.count >= st.bucket.cap
+    if (tonumber(cfg.minPriceRatio) or 0) > 0 and ratio and ratio < cfg.minPriceRatio and not bucketFull then
+        return { ok = true, idle = true, msg = ("ราคาตอนนี้ x%.2f ต่ำกว่าเกณฑ์ x%.2f · รอ"):format(ratio, cfg.minPriceRatio), wait = 60 }
+    end
     if plan.count < cfg.minItems or plan.total < cfg.minValue then
         return { ok = true, idle = true, msg = "ยังไม่ถึงเกณฑ์ขาย (" .. S.status .. ")", wait = cfg.talkToBuyer and 30 or 15 }
     end
@@ -2826,7 +3052,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "vehicle", name = "Auto Vehicle Route (ขับรถตามเส้นทาง)", category = "vehicle", order = 11,
+    id = "vehicle", name = "Auto Vehicle Route (ขับรถตามเส้นทาง)", category = "vehicle", order = 3,
     locks = { "character", "bike" }, interval = 2, cycleTimeout = 320, supportsPause = false, oneShot = true,
     defaults = { destination = "RubberDesk", route = "", arrive = 10 },
     status = "-",
@@ -2876,6 +3102,170 @@ end
 
 return S
 end
+__MODS['Automation/CageLoop'] = function(...)
+-- Automation/CageLoop: ดูแลกระชังครบวงจร — กระชังว่าง → ตกปลาที่รูบนแพ → เทถังลงกระชัง → ให้อาหาร → ปลาโต → ขนขึ้นรถ → ขาย
+-- ยืนยันจาก Spy 09:22: FishBucket("Pour") ที่แพ → BUCKET_POURED_CAGE {cage,count} · FeedCage(plotIndex, cageIndex) → FEED_OK {scoops}
+--   ShopBuy("fish_market","feed_bag") → {cost=250,count=27} (ถุงละ 20 กำ ตามรูปร้าน) · StateChanged.cages[i] {slots,used,ready,fish}
+-- ขนปลาโต: prompt "ขนไปขาย" (MyLoadPrompts.LoadPrompt_N.CageLoadPrompt) → LoadBike (Spy 03:19 LOAD_DONE) · ขายผ่าน Auto Sell
+-- รอบให้อาหาร: Config.CageFeed.CAGE_COOLDOWN = 180 วิ
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+local Plot = req("Automation/Plot")
+local Fishing = req("Automation/AutoFishing")
+local Sell = req("Automation/AutoSell")
+local Cage = req("Automation/FishCage")
+
+local S = {
+    id = "cage_loop", name = "ดูแลกระชังครบวงจร (ตก → ใส่ → ให้อาหาร → ขาย)", category = "fish", order = 2,
+    locks = { "character", "rod" }, interval = 1, cycleTimeout = 240, supportsPause = true,
+    defaults = { fill = true, fillTo = 0, pourAt = 3, feed = true, feedEvery = 185, buyFeed = true, feedBags = 1, sellGrown = true, minReady = 1, feedReach = 7 },
+    status = "-",
+    lastFed = {},
+}
+
+-- บริสุทธิ์: งานถัดไปจาก state · คืน "sell" | "feed", i | "pour" | "fish" | nil
+function S.nextStep(cages, bucket, cfg, lastFed, now)
+    local ready, needFill = 0, false
+    for i, c in ipairs(cages or {}) do
+        ready += c.ready or 0
+        local target = (tonumber(cfg.fillTo) or 0) > 0 and math.min(cfg.fillTo, c.slots) or c.slots
+        if (c.used or 0) < target then needFill = true end
+    end
+    if cfg.sellGrown and ready >= (cfg.minReady or 1) then return "sell" end
+    if cfg.feed then
+        for i, c in ipairs(cages or {}) do
+            if (c.used or 0) > 0 and (now - (lastFed[i] or -1e9)) >= (cfg.feedEvery or 185) then return "feed", i end
+        end
+    end
+    local count, cap = bucket and bucket.count or 0, bucket and bucket.cap or 0
+    -- เทได้เฉพาะเมื่อกระชังยังมีที่ (กระชังเต็ม = ปลาในถังให้ Auto Sell ขาย)
+    if needFill and count > 0 and (count >= (cfg.pourAt or 3) or (cap > 0 and count >= cap)) then return "pour" end
+    if cfg.fill and needFill then return "fish" end
+    return nil
+end
+
+-- ctx ที่บังคับให้ระบบตกปลาใช้รูบนแพ และไม่เทถังเอง
+local function fishCtx(ctx)
+    return setmetatable({
+        cfg = function(id)
+            if id == Fishing.id then return setmetatable({ spot = "raft", pourWhenFull = false }, { __index = ctx.cfg(id) }) end
+            return ctx.cfg(id)
+        end,
+    }, { __index = ctx })
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local snap = ctx.inv.snap
+    if not snap or not snap.cages then return false, "รอ StateChanged (ข้อมูลกระชัง/plotIndex)", 5 end
+    if not Plot.raft(ctx.api) then return false, "หาแพของเราไม่เจอ (plotIndex)", 10 end
+    return true
+end
+
+function S.buyFeed(ctx, token, bags)
+    local api = ctx.api
+    local prompts = C.candidates(Sell.buyerPrompts(), nil, nil, api)
+    local t = ctx.target:pick(S.id, prompts, api.pos())
+    if not t then return false, "ไม่พบแม่ค้าปลา" end
+    local okM, whyM = ctx.path:approachPrompt(t.ref, token, 120)
+    if not okM then return false, "ไปร้านไม่ได้: " .. tostring(whyM) end
+    api.usePrompt(t.ref, token)
+    task.wait(0.5)
+    local got = 0
+    for _ = 1, math.max(1, bags or 1) do
+        local r = api.invoke("ShopBuy", 8, "fish_market", "feed_bag")
+        if not (r and r.ok) then return got > 0, "ซื้ออาหารปลาไม่สำเร็จ: " .. tostring(r and r.key) end
+        got += 1
+        task.wait(0.4)
+    end
+    return true, ("ซื้ออาหารปลา %d ถุง"):format(got)
+end
+
+function S.feedCage(ctx, token, i, cfg)
+    local api = ctx.api
+    local center, why = Plot.marker(api, "CageCenter_" .. i)
+    if not center then center, why = Plot.marker(api, "CageCenter") end
+    if not center then return { ok = false, msg = why } end
+    local okM, whyM = ctx.path:moveTo(center + Vector3.new(0, 2.5, 0), token, { arrive = cfg.feedReach or 7, timeout = 120, flat = true })
+    if not okM then return { ok = false, msg = "ไปกระชังไม่ถึง: " .. tostring(whyM) } end
+    local plot = api.state and api.state.plotIndex
+    local r, w = api.invoke("FeedCage", 8, plot, i)
+    if not r then return { ok = false, msg = "FeedCage: " .. tostring(w) } end
+    if r.ok then
+        S.lastFed[i] = U.now()
+        return { ok = true, msg = ("ให้อาหารกระชัง %d · เหลือ %s กำ"):format(i, tostring(r.args.scoops)), wait = 1 }
+    end
+    local k = tostring(r.key)
+    if cfg.buyFeed and (k:find("FOOD", 1, true) or k:find("EMPTY", 1, true) or k:find("NO_", 1, true) or k:find("BAG", 1, true)) then
+        local okB, msgB = S.buyFeed(ctx, token, cfg.feedBags)
+        return { ok = okB, msg = ("อาหารหมด (%s) · %s"):format(k, msgB), wait = 1 }
+    end
+    if k:find("FULL", 1, true) or k:find("COOL", 1, true) or k:find("SOON", 1, true) then
+        S.lastFed[i] = U.now()
+        return { ok = true, msg = ("กระชัง %d ยังไม่ต้องให้อาหาร (%s)"):format(i, k), wait = 1 }
+    end
+    S.lastFed[i] = U.now() - (cfg.feedEvery or 185) + 30 -- ลองใหม่ใน 30 วิ
+    return { ok = false, msg = "ให้อาหารไม่สำเร็จ: " .. k }
+end
+
+function S.pour(ctx, token)
+    local okR, whyR = Fishing.goRaft(ctx, token, ctx.cfg(Fishing.id))
+    if not okR then return { ok = false, msg = whyR } end
+    local r, w = ctx.api.invoke("FishBucket", 8, "Pour")
+    if not r then return { ok = false, msg = "FishBucket: " .. tostring(w) } end
+    if r.ok and r.key == "BUCKET_POURED_CAGE" then
+        return { ok = true, msg = ("เทปลา %s ตัวลงกระชัง %s"):format(tostring(r.args.count), tostring(r.args.cage)), gained = { caged_fish = tonumber(r.args.count) or 0 }, wait = 0.5 }
+    end
+    return { ok = false, msg = "เทลงกระชังไม่สำเร็จ: " .. tostring(r.key) .. " (ต้องยืนบนแพของเรา)" }
+end
+
+function S.sellGrown(ctx, token)
+    local api = ctx.api
+    local prompts = Cage.loadPrompts()
+    if #prompts == 0 then
+        -- prompt ขนไปขายเปิดเมื่อมีรถอยู่ใกล้ → เรียกรถมาที่ตัว แล้วลองใหม่
+        local loadSpot = workspace:FindFirstChild("MyLoadPrompts")
+        local first = loadSpot and loadSpot:FindFirstChildWhichIsA("BasePart")
+        if first then ctx.path:moveTo(first.Position + Vector3.new(0, 2, 0), token, { arrive = 6, timeout = 120, flat = true }) end
+        api.invoke("CallVehicle", 10, "Motorbike", nil)
+        U.waitUntil(function() return #Cage.loadPrompts() > 0 end, 6, 0.3, token)
+        prompts = Cage.loadPrompts()
+        if #prompts == 0 then return { ok = false, msg = "prompt \"ขนไปขาย\" ไม่เปิด (ต้องมีรถอยู่ใกล้กระชัง?)", wait = 10 } end
+    end
+    local before = ctx.inv.snap and ctx.inv.snap.load and ctx.inv.snap.load.count or 0
+    local t = ctx.target:pick(S.id, C.candidates(prompts, nil, nil, api), api.pos())
+    if not t then return { ok = false, msg = "ไม่มี prompt ขนไปขาย" } end
+    local r = C.usePromptVerified(ctx, token, t.ref, function()
+        local s2 = ctx.inv:scan()
+        return (s2.load and s2.load.count or 0) > before
+    end, { verifyTimeout = 8, okMsg = "ขนปลาโตขึ้นรถแล้ว" })
+    if not r.ok then return r end
+    local sres = Sell.cycle(ctx, token)
+    return { ok = sres.ok ~= false, msg = r.msg .. " · " .. tostring(sres.msg), sold = sres.sold, money = sres.money, wait = 2 }
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local snap = ctx.inv:scan()
+    local step, i = S.nextStep(snap.cages, snap.bucket, cfg, S.lastFed, U.now())
+    local sum = Cage.summarize(snap.cages)
+    S.status = ("กระชัง %d/%d · โตพร้อมขาย %d · ถัง %d/%d · งานถัดไป: %s%s"):format(sum.used, sum.slots, sum.ready,
+        snap.bucket and snap.bucket.count or 0, snap.bucket and snap.bucket.cap or 0, tostring(step or "ว่าง"), i and (" " .. i) or "")
+    if step == "sell" then return S.sellGrown(ctx, token) end
+    if step == "feed" then return S.feedCage(ctx, token, i, cfg) end
+    if step == "pour" then return S.pour(ctx, token) end
+    if step == "fish" then
+        local r = Fishing.cycle(fishCtx(ctx), token)
+        r.msg = "ตกปลาเติมกระชัง · " .. tostring(r.msg)
+        return r
+    end
+    return { ok = true, idle = true, msg = S.status, wait = 10 }
+end
+
+return S
+end
 __MODS['Automation/Common'] = function(...)
 -- Automation/Common: รูปแบบที่ใช้ซ้ำ — เดินไปหา prompt → กด → ยืนยันผลจากเกม
 local req = ...
@@ -2917,6 +3307,49 @@ function C.candidates(prompts, keyOf, prioOf, api)
     return out
 end
 
+-- กดปุ่ม UI ของเกม (ให้โค้ดเกมทำงานเอง) ผ่าน getconnections / firesignal ของ executor · คืน true ถ้ายิงได้
+function C.activateButton(btn)
+    local fired = false
+    if typeof(getconnections) == "function" then
+        for _, sigName in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down" }) do
+            local okS, sig = pcall(function() return btn[sigName] end)
+            if okS and sig then
+                local okC, conns = pcall(getconnections, sig)
+                if okC and type(conns) == "table" then
+                    for _, c in ipairs(conns) do
+                        local okF = pcall(function()
+                            if type(c.Fire) == "function" then c:Fire() elseif type(c.Function) == "function" then c.Function() end
+                        end)
+                        fired = fired or okF
+                    end
+                end
+            end
+            if fired then break end
+        end
+    end
+    if not fired and typeof(firesignal) == "function" then
+        fired = pcall(firesignal, btn.Activated)
+    end
+    return fired
+end
+
+-- หาปุ่มใน PlayerGui ที่ข้อความมีคำว่า text (ปุ่มที่มองเห็นเท่านั้น)
+function C.findButton(api, text)
+    local pg = api.lp and api.lp:FindFirstChildOfClass("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible and tostring(d.Text):find(text, 1, true) then return d end
+    end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("GuiButton") and d.Visible then
+            for _, l in ipairs(d:GetDescendants()) do
+                if l:IsA("TextLabel") and tostring(l.Text):find(text, 1, true) then return d end
+            end
+        end
+    end
+    return nil
+end
+
 function C.alive(ctx)
     if not ctx.api.inGame then return false, "ไม่ใช่เกมเป้าหมาย (PlaceId ไม่ตรง)", 30 end
     if not ctx.api.alive() then return false, "รอตัวละคร", 2 end
@@ -2924,6 +3357,70 @@ function C.alive(ctx)
 end
 
 return C
+end
+__MODS['Automation/Equip'] = function(...)
+-- Automation/Equip: ถือ Tool ตาม attribute (ข้อมูล Player dump 2026-12-01)
+-- เบ็ด: attr RodId/RodLevel (เช่น "Bottle rod" RodId=BottleRod RodLevel=1) · Rubber Can: HarvestTool="Can"
+-- ไม้สอย: HarvestTool="Pole" · สิ่วปาล์ม: HarvestTool="Chisel" · กระสอบ: HarvestTool="Sack"
+local req = ...
+local U = req("Core/Util")
+
+local E = {}
+
+function E.isRod(t) return t:IsA("Tool") and t:GetAttribute("RodId") ~= nil end
+function E.harvest(kind) return function(t) return t:IsA("Tool") and t:GetAttribute("HarvestTool") == kind end end
+
+-- บริสุทธิ์: เลือก Tool ที่ผ่าน pred และ score สูงสุด
+function E.pick(tools, pred, score)
+    local best, bestS
+    for _, t in ipairs(tools) do
+        if pred(t) then
+            local s = score and score(t) or 0
+            if not best or s > bestS then best, bestS = t, s end
+        end
+    end
+    return best
+end
+
+function E.all(api)
+    local out = {}
+    local c = api.char()
+    if c then for _, t in ipairs(c:GetChildren()) do if t:IsA("Tool") then out[#out + 1] = t end end end
+    local bp = api.lp and api.lp:FindFirstChildOfClass("Backpack")
+    if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") then out[#out + 1] = t end end end
+    return out
+end
+
+function E.held(api)
+    local c = api.char()
+    return c and c:FindFirstChildOfClass("Tool") or nil
+end
+
+-- ถือ Tool ที่ผ่าน pred · คืน tool | nil, why
+function E.equip(api, pred, token, score)
+    local h = E.held(api)
+    if h and pred(h) then return h end
+    local t = E.pick(E.all(api), pred, score)
+    if not t then return nil, "ไม่มี Tool ที่ต้องใช้ในกระเป๋า" end
+    local hum = api.hum()
+    if not hum then return nil, "รอตัวละคร" end
+    pcall(function() hum:EquipTool(t) end)
+    local ok = U.waitUntil(function() return t.Parent == api.char() end, 3, 0.1, token)
+    if not ok then return nil, "ถือ " .. t.Name .. " ไม่สำเร็จ" end
+    task.wait(0.3)
+    return t
+end
+
+function E.equipRod(api, token)
+    return E.equip(api, E.isRod, token, function(t) return tonumber(t:GetAttribute("RodLevel")) or 0 end)
+end
+
+function E.unequip(api)
+    local hum = api.hum()
+    if hum then pcall(function() hum:UnequipTools() end) end
+end
+
+return E
 end
 __MODS['Automation/FishCage'] = function(...)
 -- Automation/FishCage: ดูแลกระชังปลา — อ่านจำนวน/ความจุ/ปลาพร้อมขายจาก StateChanged.cages (ฟิลด์จาก Spy)
@@ -2934,7 +3431,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "cage", name = "Fish Cage Management (กระชัง)", category = "sea", order = 3,
+    id = "cage", name = "Fish Cage Management (กระชัง)", category = "fish", order = 4,
     locks = { "character" }, interval = 5, cycleTimeout = 60, supportsPause = true,
     defaults = { autoLoad = true, notifyFull = true, notifyReady = true, minReady = 1 },
     status = "-",
@@ -2995,6 +3492,342 @@ function S.cycle(ctx, token)
         return (s2.readyCount or 0) < before or (s2.load and s2.load.count or 0) > beforeLoad
     end, { verifyTimeout = 8, okMsg = "ขนปลาขึ้นรถแล้ว" })
     return r.ok and { ok = true, msg = r.msg, wait = 3 } or r
+end
+
+return S
+end
+__MODS['Automation/LawGuard'] = function(...)
+-- Automation/LawGuard: ความปลอดภัย — มีดาว (WantedStars > 0) → ซ่อนจนดาวหาย · มินิเกมดิ้นหลุดกุญแจมืออัตโนมัติ (ทดลอง)
+-- ใช้ Managers/LawEscape · ระบบขโมยขี้ยาง/ปาล์มซ่อนเองหลังขโมยอยู่แล้ว ระบบนี้คือกันพลาด (เช่น โดนดาวจากเหตุอื่น)
+local req = ...
+local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
+
+local S = {
+    id = "law", name = "หลบตำรวจอัตโนมัติ (ซ่อนจนดาวหาย + ดิ้นหลุด)", category = "safety", order = 1,
+    locks = { "character" }, interval = 1, cycleTimeout = 900, supportsPause = true,
+    defaults = { autoHide = true, minStars = 1, autoCuff = true, hideMode = "sea", hideSpeed = 60, hideMaxWait = 600, hideReturn = true, hideUnderY = -40, hideX = 0, hideY = 10, hideZ = 0 },
+    status = "-",
+}
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local cfg = ctx.cfg(S.id)
+    L.cuff.on = cfg.autoCuff ~= false
+    local lp = ctx.api.lp
+    if lp:GetAttribute("Jailed") == true then return false, "ติดคุกอยู่ (Jailed)", 10 end
+    local st = L.stars(ctx.api)
+    if not cfg.autoHide or st < (tonumber(cfg.minStars) or 1) then
+        return false, ("ดาว %d · มินิเกมดิ้น: %s"):format(st, L.cuff.on and L.cuff.status or "ปิด"), 1
+    end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local ok, msg = L.hideUntilClear(ctx.api, token, {
+        mode = cfg.hideMode, speed = cfg.hideSpeed, maxWait = cfg.hideMaxWait, returnBack = cfg.hideReturn,
+        underY = cfg.hideUnderY, x = cfg.hideX, y = cfg.hideY, z = cfg.hideZ, status = function(t) S.status = t end,
+    })
+    return { ok = ok, msg = msg, wait = 1 }
+end
+
+function S.cleanup() L.cuff.on = false end
+
+return S
+end
+__MODS['Automation/PalmSteal'] = function(...)
+-- Automation/PalmSteal: ขโมยปาล์ม (ไม่ต้องถือ Tool · ตามคู่มือในเกม: เดินใกล้ผล กด E ลักปาล์ม · F เก็บที่รถ)
+-- ลำดับจริงจาก Spy 2026-12-01 09:22:
+--   StartCut("D548") → {args={cutTime=3.06,fruitId}} → (รอ cutTime) → FinishCut("D548") → FRUIT_CUT_DOWN {typeId="Palm",size,mutation}
+--   → Notify WANTED_STAR_ADD (crimes orchard) → PickUpFruit("D548") → FRUIT_PICKED_UP → PutInBasket() → FRUIT_IN_BASKET {capacity=6,count}
+-- ผลปาล์มบนต้น: Workspace.OrchardFruit.<Dxxxx> attr TreeType="Palm" (Tip = จุดผลบนต้น)
+-- หลังเก็บครบ: ขี่รถหนีไปจุดหนี แล้วซ่อนจนดาวหาย (Managers/LawEscape)
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
+local V = req("Automation/VehicleDriver")
+local Plot = req("Automation/Plot")
+
+local Workspace = game:GetService("Workspace")
+
+local S = {
+    id = "palm", name = "ขโมยปาล์ม (ขี่รถมา · เก็บใส่รถ · หนีตำรวจ)", category = "palm", order = 1,
+    locks = { "character", "bike" }, interval = 1, cycleTimeout = 240, supportsPause = true,
+    defaults = { perRun = 6, useBike = true, bikeNear = 35, guardAvoid = true, guardMargin = 12, maxDistance = 1500, blockSec = 90,
+        escapeTo = "home", escapeX = 0, escapeZ = 0, hideMode = "sea", hideSpeed = 60, hideMaxWait = 600, hideReturn = false, hideUnderY = -40, hideX = 0, hideY = 10, hideZ = 0 },
+    status = "-",
+    carried = 0,
+}
+
+function S.palms()
+    local out = {}
+    local f = Workspace:FindFirstChild("OrchardFruit")
+    if not f then return out end
+    for _, m in ipairs(f:GetChildren()) do
+        if m:IsA("Model") and m:GetAttribute("TreeType") == "Palm" then
+            local tip = m:GetAttribute("Tip")
+            local pos = typeof(tip) == "Vector3" and tip or (pcall(m.GetPivot, m) and m:GetPivot().Position) or nil
+            if pos then out[#out + 1] = { model = m, pos = pos } end
+        end
+    end
+    return out
+end
+
+local SIZE = { PALM_SIZE_LARGE = 3, PALM_SIZE_MEDIUM = 2, PALM_SIZE_SMALL = 1, FRUIT_SIZE_LARGE = 3, FRUIT_SIZE_MEDIUM = 2, FRUIT_SIZE_SMALL = 1 }
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    if S.carried <= 0 and #S.palms() == 0 then return false, "ไม่มีผลปาล์มบนต้นตอนนี้ (OrchardFruit TreeType=Palm)", 20 end
+    return true
+end
+
+local function bikeBasketPos(api, bike)
+    local sc = bike and bike:FindFirstChild("Sidecar")
+    local att = sc and sc:FindFirstChild("CargoBasket")
+    if att and att:IsA("Attachment") then return att.WorldPosition end
+    return api.vehiclePos(bike)
+end
+
+-- รถอยู่ใกล้จุดทำงานไหม · ถ้าไม่ → เรียกรถ (เกิดใกล้ตัว) ขี่ไปจุดหมาย แล้วลงจากรถ
+function S.bringBike(ctx, token, near, cfg)
+    local api = ctx.api
+    local bike = api.myVehicle("Motorbike")
+    local bp = bike and api.vehiclePos(bike)
+    if bp and U.flatDist(bp, near) <= (cfg.bikeNear or 35) then return bike end
+    bike = V.ensureVehicle(ctx, "Motorbike", token)
+    if not bike then return nil, "เรียกรถไม่ได้" end
+    bp = api.vehiclePos(bike)
+    if bp and U.flatDist(bp, near) > (cfg.bikeNear or 35) then
+        local okF, whyF = V.fuelEnough(bike, "Motorbike", U.flatDist(bp, near), V.speed.Motorbike, 10)
+        if not okF then return nil, whyF end
+        local okM, whyM = V.mount(ctx, bike, token)
+        if not okM then return nil, whyM end
+        local okD, whyD = V.drive(ctx, bike, { near }, token, { kind = "Motorbike", arrive = 12, timeout = 180, status = function(t) S.status = "ขี่รถไปสวนปาล์ม · " .. t end })
+        local h = api.hum()
+        if h and h.SeatPart then h.Sit = false h.Jump = true U.waitUntil(function() return h.SeatPart == nil end, 3, 0.1, token) end
+        if not okD then return nil, "ขี่รถไปไม่ถึง: " .. tostring(whyD) end
+    end
+    return bike
+end
+
+function S.escape(ctx, token, cfg)
+    local api = ctx.api
+    local goal
+    if cfg.escapeTo == "custom" then goal = Vector3.new(cfg.escapeX, 8, cfg.escapeZ)
+    else
+        local m = Plot.plotModel(api)
+        local post = m and m:FindFirstChild("VehiclePost_PlayerBike")
+        local ok, cf = pcall(function() return post:GetPivot() end)
+        goal = ok and cf and cf.Position or nil
+    end
+    local bike = api.myVehicle("Motorbike")
+    if goal and bike then
+        local okM = V.mount(ctx, bike, token)
+        if okM then
+            V.drive(ctx, bike, { goal }, token, { kind = "Motorbike", arrive = 15, timeout = 240, status = function(t) S.status = "ขี่รถหนี · " .. t end })
+        end
+    end
+    if L.stars(api) > 0 then
+        return L.hideUntilClear(api, token, {
+            mode = cfg.hideMode, speed = cfg.hideSpeed, maxWait = cfg.hideMaxWait, returnBack = cfg.hideReturn,
+            underY = cfg.hideUnderY, x = cfg.hideX, y = cfg.hideY, z = cfg.hideZ, status = function(t) S.status = t end,
+        })
+    end
+    return true, "หนีแล้ว ไม่มีดาว"
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local api = ctx.api
+    local lp = api.lp
+
+    -- ครบรอบ → หนี + ซ่อน
+    if S.carried >= (tonumber(cfg.perRun) or 6) or (S.carried > 0 and #S.palms() == 0) then
+        local n = S.carried
+        S.carried = 0
+        local ok, msg = S.escape(ctx, token, cfg)
+        return { ok = ok, msg = ("ขโมยปาล์ม %d ลูก · %s"):format(n, tostring(msg)), wait = 2 }
+    end
+
+    -- เลือกผล (หลบสายตาคนเฝ้าสวน)
+    local list = S.palms()
+    local guards = cfg.guardAvoid ~= false and L.guards() or {}
+    if #guards > 0 then L.loadSight() end
+    local cands = {}
+    for _, p in ipairs(list) do
+        if #guards == 0 or L.safeFrom(p.pos, guards, L.SIGHT.fov, L.SIGHT.range, cfg.guardMargin) then
+            cands[#cands + 1] = { key = "palm:" .. p.model.Name, pos = p.pos, ref = p.model, priority = SIZE[p.model:GetAttribute("SizeKey")] or 0 }
+        end
+    end
+    local t = ctx.target:pick(S.id, cands, api.pos(), cfg.maxDistance)
+    if not t then return { ok = true, idle = true, msg = ("ไม่มีผลปาล์มที่ปลอดภัย (%d ลูกบนต้น)"):format(#list), wait = 6 } end
+    local fruit = t.ref
+    local id = fruit.Name
+
+    local bike
+    if cfg.useBike ~= false then
+        local why
+        bike, why = S.bringBike(ctx, token, t.pos, cfg)
+        if not bike then return { ok = false, msg = tostring(why), wait = 5 } end
+    end
+
+    S.status = "เดินไปใต้ผลปาล์ม " .. id
+    local stand = Vector3.new(t.pos.X, (api.pos() or t.pos).Y, t.pos.Z)
+    local okM, whyM = ctx.path:moveTo(stand, token, { arrive = 3, timeout = 60, flat = true })
+    if not okM then ctx.target:block(t.key, cfg.blockSec) return { ok = false, msg = "ไปไม่ถึงผล: " .. tostring(whyM) } end
+
+    local s, w = api.invoke("StartCut", 8, id)
+    if not s then return { ok = false, msg = "StartCut: " .. tostring(w) } end
+    if not s.ok then ctx.target:block(t.key, cfg.blockSec) return { ok = false, msg = "StartCut ไม่สำเร็จ: " .. tostring(s.key) } end
+    local cutTime = tonumber(s.args and s.args.cutTime) or 3
+    S.status = ("ลักปาล์ม %s (%.1f วิ)"):format(id, cutTime)
+    if not U.sleep(cutTime + 0.15 + math.random() * 0.3, token) then api.invoke("CancelCut", 3) return { ok = false, msg = "cancelled" } end
+    local f, wf = api.invoke("FinishCut", 8, id)
+    if not f then return { ok = false, msg = "FinishCut: " .. tostring(wf) } end
+    if not (f.ok and f.key == "FRUIT_CUT_DOWN") then ctx.target:block(t.key, cfg.blockSec) return { ok = false, msg = "FinishCut ไม่สำเร็จ: " .. tostring(f.key) } end
+
+    -- รอผลตกแล้วเก็บ (Spy: PickUpFruit 4.6 วิหลัง FinishCut)
+    local picked = false
+    local t0 = U.now()
+    while U.now() - t0 < 10 and not token.cancelled do
+        local drop = Workspace:FindFirstChild("OrchardDropped")
+        local dm = drop and drop:FindFirstChild(id)
+        if dm then
+            local okP, cf = pcall(dm.GetPivot, dm)
+            if okP then ctx.path:moveTo(cf.Position, token, { arrive = 3, timeout = 15, flat = true }) end
+        end
+        local p = api.invoke("PickUpFruit", 6, id)
+        if p and p.ok then picked = true break end
+        task.wait(0.8)
+    end
+    if not picked then return { ok = false, msg = "เก็บผลปาล์มที่ตกไม่ได้ (PickUpFruit)" } end
+
+    -- ใส่ตะกร้ารถ
+    if bike then
+        local bpos = bikeBasketPos(api, bike)
+        if bpos then ctx.path:moveTo(bpos, token, { arrive = 4, timeout = 60, flat = true }) end
+        local b = api.invoke("PutInBasket", 6)
+        if not (b and b.ok) then return { ok = false, msg = "ใส่ตะกร้ารถไม่สำเร็จ: " .. tostring(b and b.key) } end
+        S.carried += 1
+        local cap = tonumber(b.args and b.args.capacity)
+        if cap and (tonumber(b.args.count) or 0) >= cap then S.carried = math.max(S.carried, tonumber(cfg.perRun) or 6) end
+        return { ok = true, msg = ("ปาล์ม %s ลงตะกร้า %s/%s · ดาว %d"):format(id, tostring(b.args.count), tostring(cap), L.stars(api)), gained = { palm = 1 }, wait = 0.5 }
+    end
+    S.carried += 1
+    return { ok = true, msg = ("ถือปาล์ม %s (ไม่ใช้รถ) · ดาว %d"):format(id, L.stars(api)), gained = { palm = 1 }, wait = 0.5 }
+end
+
+return S
+end
+__MODS['Automation/Plot'] = function(...)
+-- Automation/Plot: แพของเรา (Workspace.Map.Plots.Plot_NN · NN = StateChanged.plotIndex)
+-- ตำแหน่งจาก attribute ของ Raft (Workspace dump 2026-12-01): Marker_FishingHole / Marker_BoatPost / Marker_BoatSpawn / Marker_CageCenter_N / Marker_HouseDoor
+-- เป็นพิกัด local ของ Raft (Usage attr: "raft:PivotTo(plot.Anchor.CFrame) · local +X ออกทะเล · ดาดฟ้าผิวบน local y 0.5") → world = Raft:GetPivot() * marker
+local req = ...
+
+local P = {}
+
+function P.plotName(idx)
+    idx = tonumber(idx)
+    if not idx then return nil end
+    return ("Plot_%02d"):format(math.floor(idx))
+end
+
+function P.plotModel(api)
+    local st = api.state
+    local name = P.plotName(st and st.plotIndex)
+    if not name then return nil, "ยังไม่รู้ plotIndex (รอ StateChanged)" end
+    local map = game:GetService("Workspace"):FindFirstChild("Map")
+    local plots = map and map:FindFirstChild("Plots")
+    local m = plots and plots:FindFirstChild(name)
+    if not m then return nil, "ไม่พบ Workspace.Map.Plots." .. name end
+    return m
+end
+
+function P.raft(api)
+    local m, why = P.plotModel(api)
+    if not m then return nil, why end
+    local r = m:FindFirstChild("Raft")
+    if not r then return nil, "แพไม่มี Raft" end
+    return r
+end
+
+-- บริสุทธิ์: แปลง marker local → world
+function P.toWorld(pivot, marker)
+    return (pivot * CFrame.new(marker.X, marker.Y, marker.Z)).Position
+end
+
+-- marker ของแพเป็นตำแหน่งโลก · name เช่น "FishingHole", "BoatPost", "BoatSpawn", "CageCenter_1"
+function P.marker(api, name)
+    local r, why = P.raft(api)
+    if not r then return nil, why end
+    local v = r:GetAttribute("Marker_" .. name)
+    if typeof(v) ~= "Vector3" then return nil, "แพไม่มี Marker_" .. name end
+    local okP, pivot = pcall(r.GetPivot, r)
+    if not okP then return nil, "อ่านตำแหน่งแพไม่ได้" end
+    return P.toWorld(pivot, v)
+end
+
+-- จุดออกทะเลหน้าแพ (+X ของแพ) ไกล dist stud
+function P.seaward(api, dist)
+    local r, why = P.raft(api)
+    if not r then return nil, why end
+    local pivot = r:GetPivot()
+    return (pivot * CFrame.new(dist or 80, 0, 0)).Position
+end
+
+function P.boatPostPrompt(api)
+    local r = P.raft(api)
+    local post = r and r:FindFirstChild("VehiclePost_PlayerBoat")
+    if not post then return nil end
+    for _, d in ipairs(post:GetDescendants()) do
+        if d:IsA("ProximityPrompt") then return d end
+    end
+    return nil
+end
+
+return P
+end
+__MODS['Automation/RaftUpgrade'] = function(...)
+-- Automation/RaftUpgrade: อัปเกรดแพเมื่อเงินพอ
+-- ยืนยันจาก Spy 03:19: UpgradeRaft() → {key=RAFT_UPGRADED,args={level}} · StateChanged {money, nextCost, raftLevel, maxOpenLevel}
+local req = ...
+local C = req("Automation/Common")
+
+local S = {
+    id = "raft_upgrade", name = "อัปเกรดแพอัตโนมัติ", category = "market", order = 3,
+    locks = {}, interval = 20, cycleTimeout = 30, supportsPause = true,
+    defaults = { reserve = 0, maxLevel = 5 },
+    status = "-",
+}
+
+-- บริสุทธิ์
+function S.canUpgrade(st, cfg)
+    if type(st) ~= "table" then return false, "รอ StateChanged" end
+    local money, cost, lv = tonumber(st.money), tonumber(st.nextCost), tonumber(st.raftLevel)
+    local maxLv = math.min(tonumber(cfg.maxLevel) or 5, tonumber(st.maxOpenLevel) or 99)
+    if not (money and cost and lv) then return false, "state ไม่มี money/nextCost/raftLevel" end
+    if lv >= maxLv then return false, ("แพเลเวล %d ถึงเพดาน %d แล้ว"):format(lv, maxLv) end
+    if money < cost + (tonumber(cfg.reserve) or 0) then return false, ("เงิน ฿%d · ต้องการ ฿%d (+สำรอง ฿%d)"):format(math.floor(money), cost, tonumber(cfg.reserve) or 0) end
+    return true
+end
+
+function S.check(ctx)
+    if not ctx.api.inGame then return false, "ไม่ใช่เกมเป้าหมาย", 30 end
+    local ok, why = S.canUpgrade(ctx.api.state, ctx.cfg(S.id))
+    if not ok then return false, why, 20 end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local r, w = ctx.api.invoke("UpgradeRaft", 8)
+    if not r then return { ok = false, msg = "UpgradeRaft: " .. tostring(w) } end
+    if r.ok then return { ok = true, msg = "อัปเกรดแพเป็นเลเวล " .. tostring(r.args.level), wait = 5 } end
+    return { ok = false, msg = "อัปเกรดไม่สำเร็จ: " .. tostring(r.key), wait = 30 }
 end
 
 return S
@@ -3148,7 +3981,7 @@ local req = ...
 local U = req("Core/Util")
 
 local S = {
-    id = "resources", name = "Resource Manager (ทรัพยากร)", category = "core", order = 15,
+    id = "resources", name = "Resource Manager (ทรัพยากร)", category = "core", order = 1,
     locks = {}, interval = 2, cycleTimeout = 15, supportsPause = true,
     defaults = { notifyBucketFull = true, notifyHarvestReady = true, targets = { money = 0, bucket = 0, latexReady = 0 } },
     status = "-",
@@ -3179,6 +4012,99 @@ function S.cycle(ctx, token)
         S.status = "ครบตามเป้า / ไม่ได้ตั้งเป้า"
     end
     return { ok = true, idle = true, msg = S.status, wait = cfg.interval or 2 }
+end
+
+return S
+end
+__MODS['Automation/SellLoop'] = function(...)
+-- Automation/SellLoop: รอบขายปลาครบวงจร (ทะเลเปิด) — ตกปลาบนเรือ → ถังเต็มเทลงลังเรือ → ลังถึงเกณฑ์ → ขับเรือกลับท่า → ยกลัง → ขาย → กลับไปตกต่อ
+-- ยืนยันจาก Spy 08:56: FishBucket("Pour") บนเรือ → BUCKET_POURED_CRATE · BoatCrate("Lift", i) → TOO_FAR จนเข้าใกล้ แล้ว OK
+--   FishFlow("SellQuote") มี source boat=true หลังยกลัง → FishFlow("SellAll", ids, {}) → SELLALL_DONE
+-- จุดจอดขาย: กดปุ่ม "บันทึกจุดจอดขาย = ตำแหน่งเรือตอนนี้" ครั้งเดียวตอนจอดเรือใกล้แม่ค้าปลา (ไม่มีพิกัดน้ำหน้าท่าใน dump)
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+local V = req("Automation/VehicleDriver")
+local Fishing = req("Automation/AutoFishing")
+local Sell = req("Automation/AutoSell")
+
+local S = {
+    id = "sell_loop", name = "รอบขายปลาครบวงจร (ตกทะเล → ลังเรือ → ขาย)", category = "fish", order = 3,
+    locks = { "character", "rod", "boat" }, interval = 1, cycleTimeout = 420, supportsPause = true,
+    defaults = { crateSellAt = 0, dockX = 0, dockZ = 0, dockSet = false, maxCrates = 3 },
+    status = "-",
+}
+
+local function fishCtx(ctx)
+    return setmetatable({
+        cfg = function(id)
+            if id == Fishing.id then return setmetatable({ spot = "sea", pourWhenFull = true }, { __index = ctx.cfg(id) }) end
+            return ctx.cfg(id)
+        end,
+    }, { __index = ctx })
+end
+
+-- บริสุทธิ์: ถึงเวลาขายไหม
+function S.shouldSell(crateFish, crateCap, sellAt)
+    crateFish, crateCap = tonumber(crateFish) or 0, tonumber(crateCap) or 0
+    local at = (tonumber(sellAt) or 0) > 0 and sellAt or crateCap
+    return at > 0 and crateFish >= at
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    if not ctx.cfg(S.id).dockSet then return false, "ยังไม่ได้บันทึกจุดจอดขาย (จอดเรือใกล้แม่ค้าปลาแล้วกดปุ่มบันทึก)", 15 end
+    return true
+end
+
+function S.recordDock(ctx)
+    local boat = ctx.api.myVehicle("Boat")
+    local p = boat and ctx.api.vehiclePos(boat)
+    if not p then return false, "ยังไม่มีเรือของเรา" end
+    ctx.cfgSet(S.id .. ".dockX", math.floor(p.X * 10) / 10)
+    ctx.cfgSet(S.id .. ".dockZ", math.floor(p.Z * 10) / 10)
+    ctx.cfgSet(S.id .. ".dockSet", true)
+    return true, ("บันทึกจุดจอดขาย %.0f, %.0f"):format(p.X, p.Z)
+end
+
+function S.sellRun(ctx, token, cfg, boat)
+    local api = ctx.api
+    local dock = Vector3.new(cfg.dockX, 1, cfg.dockZ)
+    local okM, whyM = V.mount(ctx, boat, token)
+    if not okM then return { ok = false, msg = whyM } end
+    api.fire("VehicleControl", "Ground", "water")
+    local okD, whyD = V.drive(ctx, boat, { dock }, token, { kind = "Boat", water = true, arrive = 10, timeout = 300, status = function(t) S.status = "กลับท่าขาย · " .. t end })
+    if not okD then return { ok = false, msg = whyD } end
+    local h = api.hum()
+    if h and h.SeatPart then h.Sit = false h.Jump = true U.waitUntil(function() return h.SeatPart == nil end, 3, 0.1, token) end
+    task.wait(0.5)
+    local lifted = 0
+    for i = 1, math.max(1, cfg.maxCrates or 3) do
+        for _ = 1, 4 do
+            local r = api.invoke("BoatCrate", 6, "Lift", i)
+            if r and r.ok then lifted += 1 break end
+            if not r or r.key ~= "TOO_FAR" then break end
+            local bp = api.vehiclePos(boat)
+            if bp then ctx.path:moveTo(bp, token, { arrive = 5, timeout = 10, flat = true }) end
+        end
+    end
+    local sres = Sell.cycle(ctx, token)
+    return { ok = sres.ok ~= false, msg = ("ยกลัง %d · %s"):format(lifted, tostring(sres.msg)), sold = sres.sold, money = sres.money, wait = 2 }
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local api = ctx.api
+    local boat = api.myVehicle("Boat")
+    if boat and S.shouldSell(boat:GetAttribute("CrateFish"), boat:GetAttribute("CrateCap"), cfg.crateSellAt) then
+        return S.sellRun(ctx, token, cfg, boat)
+    end
+    local r = Fishing.cycle(fishCtx(ctx), token)
+    local cf = boat and boat:GetAttribute("CrateFish")
+    r.msg = ("ลังเรือ %s/%s · %s"):format(tostring(cf or "-"), tostring(boat and boat:GetAttribute("CrateCap") or "-"), tostring(r.msg))
+    S.status = r.msg
+    return r
 end
 
 return S
@@ -3384,9 +4310,111 @@ local function release(api, seat)
     api.fire("VehicleControl", "Brake", true)
 end
 
+-- v4.5: โหมด "push" — ขณะนั่งคนขับ client เป็นเจ้าของฟิสิกส์ยาน → ตั้งทิศ + ความเร็วของชิ้นหลักเองทุกเฟรม (ไม่พึ่งการเลี้ยวของเกมที่ยังไม่ยืนยัน)
+V.mode = "push"       -- "push" | "steer" (ตั้งจาก general.driveMode)
+V.speed = { Boat = 45, Motorbike = 38 }
+
+-- บริสุทธิ์: ความเร็วเป้าหมายตามระยะที่เหลือ (ชะลอเมื่อใกล้)
+function V.pushSpeed(maxSpeed, dist, arrive)
+    local s = maxSpeed
+    if dist < arrive * 4 then s = math.max(8, maxSpeed * dist / (arrive * 4)) end
+    return s
+end
+
+local function rootOf(m, seat)
+    local r = m.PrimaryPart
+    if r and r:IsA("BasePart") then return r end
+    return seat
+end
+
+function V.drivePush(ctx, m, waypoints, token, opt)
+    local api = ctx.api
+    local seat = api.driverSeat(m)
+    if not seat then return false, "ไม่พบที่นั่งคนขับ" end
+    local root = rootOf(m, seat)
+    local arrive = opt.arrive or 12
+    local maxSpeed = opt.speed or V.speed[opt.kind or "Boat"] or 40
+    local samples, t0 = {}, U.now()
+    api.fire("VehicleControl", "Brake", false)
+    for i, goal in ipairs(waypoints) do
+        while true do
+            if token.cancelled then pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) return false, "cancelled" end
+            local h = api.hum()
+            if not h or h.SeatPart ~= seat then return false, "ไม่ได้นั่งที่คนขับแล้ว" end
+            local pos = root.Position
+            local flat = Vector3.new(goal.X - pos.X, 0, goal.Z - pos.Z)
+            local dist = flat.Magnitude
+            if dist <= arrive then break end
+            local dir = flat.Unit
+            local sp = V.pushSpeed(maxSpeed, dist, arrive)
+            pcall(function()
+                local vy = opt.water and 0 or root.AssemblyLinearVelocity.Y
+                root.CFrame = CFrame.lookAt(pos, pos + dir)
+                root.AssemblyLinearVelocity = dir * sp + Vector3.new(0, vy, 0)
+            end)
+            api.fire("VehicleControl", "Throttle", 1)
+            if opt.status then opt.status(("จุด %d/%d · เหลือ %.0f stud · %.0f stud/วิ"):format(i, #waypoints, dist, sp)) end
+            local now = U.now()
+            samples[#samples + 1] = { t = now, pos = pos }
+            if #samples > 120 then table.remove(samples, 1) end
+            local old
+            for k = #samples, 1, -1 do if now - samples[k].t >= (opt.stuckWindow or 5) then old = samples[k] break end end
+            if old and (pos - old.pos).Magnitude < (opt.stuckMove or 3) then
+                pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+                return false, "ติด: ยานไม่ขยับใน " .. (opt.stuckWindow or 5) .. " วิ (ชนสิ่งกีดขวาง/เกยตื้น?)"
+            end
+            if now - t0 > (opt.timeout or 240) then return false, "timeout การขับ" end
+            local fuel = api.vehicleFuel(m)
+            if fuel and fuel <= 0.05 then return false, "น้ำมันหมด" end
+            task.wait(1 / 30)
+        end
+    end
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+    api.fire("VehicleControl", "Throttle", 0)
+    api.fire("VehicleControl", "Brake", true)
+    return true, "ถึงจุดหมาย"
+end
+
+-- ===== ตรวจน้ำมันก่อนออกเดินทาง (Config.Fuel: RIDE_MINUTES.Motorbike=8 · BOAT_MINUTES_V2[level]={2,4,12} เมื่อ attr BoatFuelV2On) =====
+V.FUEL_MINUTES_DEFAULT = { Motorbike = 8, Boat = 10 }
+
+function V.tankMinutes(kind, level)
+    local minutes = V.FUEL_MINUTES_DEFAULT[kind]
+    pcall(function()
+        local RS = game:GetService("ReplicatedStorage")
+        local F = require(RS.Shared.Config.Fuel)
+        if kind == "Motorbike" and type(F.RIDE_MINUTES) == "table" then
+            minutes = tonumber(F.RIDE_MINUTES.Motorbike) or minutes
+        elseif kind == "Boat" and type(F.BOAT_MINUTES_V2) == "table" and RS:GetAttribute(F.BOAT_V2_ATTR or "BoatFuelV2On") == true then
+            minutes = tonumber(F.BOAT_MINUTES_V2[tonumber(level) or 1]) or minutes
+        end
+    end)
+    return minutes
+end
+
+-- บริสุทธิ์: % น้ำมันที่ต้องใช้สำหรับระยะ dist ที่ความเร็ว speed (ถังเต็มวิ่งได้ minutes นาที)
+function V.fuelNeedPct(dist, speed, minutes)
+    if not (minutes and minutes > 0 and speed and speed > 0) then return 0 end
+    return (dist / speed) / (minutes * 60) * 100
+end
+
+-- คืน ok, why · margin = % เผื่อ
+function V.fuelEnough(m, kind, dist, speed, margin)
+    if not m then return true end
+    local f, cap = m:GetAttribute("Fuel"), m:GetAttribute("FuelCapacity")
+    if type(f) ~= "number" or type(cap) ~= "number" or cap <= 0 then return true end
+    local have = f / cap * 100
+    local need = V.fuelNeedPct(dist, speed, V.tankMinutes(kind, m:GetAttribute("BoatLevel"))) + (tonumber(margin) or 15)
+    if have < need then
+        return false, ("น้ำมัน %s ไม่พอ: มี %.0f%% ต้องใช้ ~%.0f%% (ระยะ %.0f stud) · เปิด Auto Refuel หรือเติมก่อน"):format(kind, have, need, dist)
+    end
+    return true
+end
+
 -- ขับไปตามจุด (Vector3 list) · status(text) เรียกทุกครั้งที่สถานะเปลี่ยน · คืน ok, msg
 function V.drive(ctx, m, waypoints, token, opt)
     opt = opt or {}
+    if (opt.mode or V.mode) == "push" then return V.drivePush(ctx, m, waypoints, token, opt) end
     local api = ctx.api
     local seat = api.driverSeat(m)
     if not seat then return false, "ไม่พบที่นั่งคนขับ" end
@@ -3460,6 +4488,9 @@ local Resource = req("Managers/ResourceManager")
 local Pathfinding = req("Managers/PathfindingManager")
 local Target = req("Managers/TargetManager")
 local Smart = req("Automation/SmartAutomation")
+local SpeedBoost = req("Managers/SpeedBoost")
+local LawEscape = req("Managers/LawEscape")
+local Vehicle = req("Automation/VehicleDriver")
 
 local Core = {}
 Core.__index = Core
@@ -3470,11 +4501,13 @@ Core.SYSTEM_FILES = {
     "Automation/AutoHarvest", "Automation/AutoCrabTrap", "Automation/AutoVehicleRoute", "Automation/AutoBoatNavigation",
     "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor", "Automation/AutoGarden", "Automation/AutoBasket",
     "Automation/AutoCoconutClimb", "Automation/AutoDurianClimb", "Automation/AutoBuy", "Automation/AutoDaily", "Automation/AutoSackCatch",
+    "Automation/CageLoop", "Automation/PalmSteal", "Automation/LawGuard", "Automation/SellLoop", "Automation/RaftUpgrade",
 }
 
 local GENERAL_DEFAULTS = {
     moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, jitter = 0.25, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
     notifySound = true, notifyMinLevel = "Info", retryLimit = 3, backoff = 3,
+    driveMode = "push", driveSpeedBoat = 45, driveSpeedBike = 38, boostBoat = 0, boostBike = 0,
     notifyCats = { system = true, task = true, resource = true, harvest = true, fuel = true, switch = true, error = true, recovery = true },
 }
 
@@ -3496,15 +4529,17 @@ local function enableOnly(ids)
 end
 
 Core.PRESETS = {
-    Fishing = enableOnly({ "fishing", "cage", "feed", "sell", "refuel", "resources" }),
-    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "resources" }),
-    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "latex", "resources" }),
-    -- งานกรีดยาง (Job) กับเคาะถ้วยสวน (latex) เปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
+    Fishing = enableOnly({ "fishing", "cage_loop", "sell", "refuel", "law", "resources" }),
+    ["Fishing Sea Loop"] = enableOnly({ "sell_loop", "refuel", "law", "resources" }),
+    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "law", "resources" }),
+    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "law", "resources" }),
+    -- งานกรีดยาง (Job) กับขโมยขี้ยางเปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
     Rubber = enableOnly({ "rubber_tap", "resources" }),
-    ["Orchard Rubber Cups"] = enableOnly({ "latex", "basket", "resources" }),
+    ["Steal Latex"] = enableOnly({ "latex", "law", "resources" }),
+    ["Steal Palm"] = enableOnly({ "palm", "law", "refuel", "resources" }),
     Garden = enableOnly({ "garden", "resources" }),
     ["Crab Trap"] = enableOnly({ "crab", "sell", "resources" }),
-    ["Resource Collection"] = enableOnly({ "latex", "harvest", "crab", "sell", "resources" }),
+    ["Resource Collection"] = enableOnly({ "harvest", "crab", "sell", "resources" }),
     Custom = function(t) return t end,
 }
 
@@ -3541,7 +4576,9 @@ function Core.new(opts)
         api = self.api, path = self.path, target = self.target, inv = self.inv, res = self.res, mtc = self.mtc,
         stats = self.stats, notify = self.notify,
         cfg = function(id) return self.config.data.systems[id] or {} end,
+        cfgSet = function(path, v) self.config:set("systems." .. path, v) end,
     }
+    self.speedBoost = SpeedBoost.new(self.api)
     self.tm = TaskManager.new({
         mtc = self.mtc, stats = self.stats, recovery = self.recovery, ctx = self.ctx,
         notify = function(kind, title, msg) self.notify(kind, title, msg, { category = (kind == "Error") and "error" or "system" }) end,
@@ -3573,11 +4610,19 @@ function Core:applyGeneral()
     for k, v in pairs(g.notifyCats or {}) do self.notifier.enabled[k] = v ~= false end
     local sm = self.config.data.smart or {}
     self.scheduler.maxActive = U.clamp(math.floor(tonumber(sm.maxActive) or 2), 1, 4)
+    -- ยานพาหนะ: โหมดขับ (push = ตั้งความเร็วตรง · steer = บังคับตามเกม) + ความเร็ว + บูสต์ตอนขับเอง
+    Vehicle.mode = g.driveMode == "steer" and "steer" or "push"
+    Vehicle.speed.Boat = U.clamp(tonumber(g.driveSpeedBoat) or 45, 10, 150)
+    Vehicle.speed.Motorbike = U.clamp(tonumber(g.driveSpeedBike) or 38, 10, 150)
+    self.speedBoost.speed.Boat = U.clamp(tonumber(g.boostBoat) or 0, 0, 200)
+    self.speedBoost.speed.Motorbike = U.clamp(tonumber(g.boostBike) or 0, 0, 200)
 end
 
 function Core:start()
     self.hooked = self.api.startListening()
     self.session:start()
+    self.speedBoost:start(self.maid)
+    LawEscape.startCuff(self.api, self.maid)
     self.scheduler:addTicker("resources", 2, function() self.res:update() end)
     self.scheduler:addTicker("smart", 3, function() Smart.tick(self) end)
     self.scheduler:addTicker("watchdog", 3, function() self.watchdog:step() end)
@@ -4018,18 +5063,21 @@ D.REMOTES = {
     GardenSync     = { path = "Remotes.GardenSync", kind = "RE", verified = "spy", sig = "<- ({plants,produce,produceValue,seeds,spots,kept})" },
     GetState       = { path = "Remotes.GetState", kind = "RF", verified = "catalog" },
     -- ยังไม่เห็น args (ห้ามเรียก)
-    FeedCage       = { path = "Remotes.FeedCage", kind = "RF", verified = "catalog" },
+    FeedCage       = { path = "Remotes.FeedCage", kind = "RF", verified = "spy", sig = "(plotIndex, cageIndex) -> {key=FEED_OK,args={scoops}} · Spy 09:22 (CageFeed)" },
+    GreatCatchChoice = { path = "Remotes.GreatCatchChoice", kind = "RF", verified = "spy", sig = "(fishId, \"Keep\", great.token) -> {ok} · Spy 09:22 หลัง FishingEvent Caught มี great" },
+    LawGetState    = { path = "Remotes.LawGetState", kind = "RF", verified = "spy", sig = "() -> {data={case={Stars,Charges,Sentence}}} · Spy 09:22" },
+    CuffTugPress   = { path = "Remotes.CuffTugPress", kind = "RE", verified = "catalog", sig = "(number|-1) · ส่งโดยสคริปต์เกม CuffPull · ระบบกดปุ่มของเกมแทน ไม่ยิงเอง" },
     RubberJob      = { path = "Remotes.RubberJob", kind = "RF", verified = "source", sig = "(\"TapStart\", treeModel) -> {ok,key,args} · (\"TapFinish\") โหมดถือ ≥ Config.RubberJob.TAP.hold | (\"TapFinish\", \"<ผลมินิเกม>[:auto]\") โหมดมินิเกม (รูปแบบผลมินิเกมยังไม่รู้) · ที่มา: RubberJobClient (dump 2026-12-01 07:34)" },
     RubberJobEvent = { path = "Remotes.RubberJobEvent", kind = "RE", verified = "source", sig = "FireServer(\"TapCancel\") · <- (\"Started\", {wage,minutes,perMinute}) | (\"Paid\", {amount,minutes,of,reason=DONE|QUIT|LEFT|FIRED|JAILED|POLICE|OFF}) · ที่มา: RubberJobClient" },
     DurianClimb    = { path = "Remotes.DurianClimb", kind = "RF", verified = "source", sig = "(\"Start\", tree)->{ok,key,data} · (\"End\") · (\"CutBegin\", fruitId)->{data={cutTime}} · (\"Cut\", fruitId) · (\"CutCancel\") · (\"Throw\",\"Player\",userId | \"Ground\",Vector3)->{data={windup,to,flight}} · ที่มา: PlayerScripts.DurianClimb (dump 2026-12-01)" },
-    PickUpFruit    = { path = "Remotes.PickUpFruit", kind = "RF", verified = "source", sig = "(fruitModel.Name จาก OrchardDropped/OrchardDiscarded) · ที่มา: Orchard.Prompts" },
+    PickUpFruit    = { path = "Remotes.PickUpFruit", kind = "RF", verified = "spy", sig = "(fruitId) -> FRUIT_PICKED_UP · Spy 09:22 ขโมยปาล์ม · (fruitModel.Name จาก OrchardDropped/OrchardDiscarded) · ที่มา: Orchard.Prompts" },
     SellFruit      = { path = "Remotes.SellFruit", kind = "RF", verified = "catalog" },
     QuoteFruit     = { path = "Remotes.QuoteFruit", kind = "RF", verified = "source", sig = "() ที่ MyBuyerPrompt (hold 0.4) · รูปแบบคำตอบยังไม่เห็น · ที่มา: Orchard.Prompts" },
     SackCatch      = { path = "Remotes.SackCatch", kind = "RF", verified = "source", sig = "(fruitId = attr ตัวละคร SackFruit, workspace:GetServerTimeNow()) -> {ok,key,args={grade}} · key SACK_TOO_SOON = เร็วไป · ที่มา: Orchard.SackCatch (dump 2026-12-01 07:34)" },
-    PutInBasket    = { path = "Remotes.PutInBasket", kind = "RF", verified = "source", sig = "() ตอน Carrying==Fruit|Can และอยู่ใกล้ตะกร้ารถ · ที่มา: Orchard.Prompts" },
+    PutInBasket    = { path = "Remotes.PutInBasket", kind = "RF", verified = "spy", sig = "() -> FRUIT_IN_BASKET {capacity,count} · Spy 09:22 · ตอน Carrying==Fruit|Can และอยู่ใกล้ตะกร้ารถ · ที่มา: Orchard.Prompts" },
     TakeFromBasket = { path = "Remotes.TakeFromBasket", kind = "RF", verified = "source", sig = "() ยกของจากตะกร้ารถลงมือ · ที่มา: Orchard.Prompts" },
-    StartCut       = { path = "Remotes.StartCut", kind = "RF", verified = "source", sig = "(treeId = LatexPrompt.Parent.Parent.Name) -> {ok,key} · ต้องถือ ≥ Config.RubberJob.TAP.hold(2.5s) · ที่มา: Orchard.RubberCups" },
-    FinishCut      = { path = "Remotes.FinishCut", kind = "RF", verified = "source", sig = "(treeId) -> {ok,key,args} · ที่มา: Orchard.RubberCups" },
+    StartCut       = { path = "Remotes.StartCut", kind = "RF", verified = "spy", sig = "(fruitId)->{args={cutTime}} ปาล์ม Spy 09:22 · (treeId = LatexPrompt.Parent.Parent.Name) -> {ok,key} · ต้องถือ ≥ Config.RubberJob.TAP.hold(2.5s) · ที่มา: Orchard.RubberCups" },
+    FinishCut      = { path = "Remotes.FinishCut", kind = "RF", verified = "spy", sig = "(id) -> FRUIT_CUT_DOWN {typeId,size,mutation} Spy 09:22 · (treeId) -> {ok,key,args} · ที่มา: Orchard.RubberCups" },
     CancelCut      = { path = "Remotes.CancelCut", kind = "RF", verified = "source", sig = "() · ที่มา: Orchard.RubberCups" },
     OrchardEvent   = { path = "Remotes.OrchardEvent", kind = "RE", verified = "source", sig = "<- (\"CutCancelled\", {key}) · ที่มา: Orchard.RubberCups" },
     AfkRejoin      = { path = "Remotes.AfkRejoin", kind = "RF", verified = "catalog" },
@@ -5071,10 +6119,13 @@ placeOpts[#placeOpts + 1] = "Custom"
 local statusParas = {}
 local toggles = {}
 
+-- ชื่อไอคอนที่ UI รู้จัก หรืออีโมจิ (≤ 8 ไบต์ UI แสดงตรง)
+local CAT_ICON = { fish = "🎣", rubber = "🌳", durian = "🍈", palm = "🌴", orchard = "🥥", vehicle = "gamepad", market = "shopping-bag", safety = "shield-alert", core = "gauge" }
+
 local function systemSection(page, sys, side)
     local id = sys.id
     local base = "systems." .. id .. "."
-    local sec = page:Section({ Name = sys.name, Side = side, Icon = ({ sea = "navigation", land = "sparkles", vehicle = "gamepad", market = "shopping-bag", core = "gauge" })[sys.category] or "zap" })
+    local sec = page:Section({ Name = sys.name, Side = side, Icon = CAT_ICON[sys.category] or "zap" })
     toggles[id] = K:toggle(sec, "เปิดระบบ", base .. "enabled", nil, function(on)
         if on then
             local ok, why = core:startSystem(id)
@@ -5096,6 +6147,19 @@ local function systemSection(page, sys, side)
     return sec, base
 end
 
+-- ตัวเลือกที่ซ่อนหลังขโมย/มีดาว (ใช้ร่วม: ขโมยขี้ยาง · ขโมยปาล์ม · หลบตำรวจ)
+local function hideControls(sec, base)
+    K:dropdown(sec, "วิธีซ่อนจนดาวหาย", base .. "hideMode", { "sea", "under", "custom", "none" },
+        "sea = tween ไปลอยเหนือน้ำทะเลเปิด (ไม่จม) · under = tween ลงไปใต้แมพ · custom = พิกัดด้านล่าง · none = ไม่ซ่อน")
+    K:slider(sec, "ความเร็ว tween ไปซ่อน (stud/วิ)", base .. "hideSpeed", 20, 200, 5)
+    K:slider(sec, "รอดาวหายสูงสุด (วิ)", base .. "hideMaxWait", 60, 1800, 30, "Config.Wanted: ดาวลดทีละดวงทุก DECAY_SECONDS=45 วิ ถ้าตำรวจไม่เห็น")
+    K:toggle(sec, "ดาวหายแล้วกลับจุดเดิม", base .. "hideReturn")
+    K:slider(sec, "ความลึกใต้แมพ (Y)", base .. "hideUnderY", -200, -10, 5)
+    K:input(sec, "custom X", base .. "hideX", "0", nil, true)
+    K:input(sec, "custom Y", base .. "hideY", "10", nil, true)
+    K:input(sec, "custom Z", base .. "hideZ", "0", nil, true)
+end
+
 local function systemControls(sec, sys, base)
     local id = sys.id
     if id == "boat_travel" or id == "boat_nav" then
@@ -5113,6 +6177,13 @@ local function systemControls(sec, sys, base)
             end })
         end
     elseif id == "fishing" then
+        K:dropdown(sec, "จุดตกปลา", base .. "spot", { "raft", "sea", "here" },
+            "raft = เดินไปรูตกปลาบนแพของเรา · sea = ไปจุดจอดเรือ → เรียกเรือ → ขึ้นเรือ → ขับออกทะเลเปิด · here = ตกตรงที่ยืน")
+        K:input(sec, "ทะเลเปิด X", base .. "seaX", "-916", "ค่าเริ่มต้นจาก zone OpenSea ใน dump", true)
+        K:input(sec, "ทะเลเปิด Z", base .. "seaZ", "-1101", nil, true)
+        K:slider(sec, "ระดับเรือที่เรียก", base .. "boatLevel", 1, 3, 1)
+        K:slider(sec, "เผื่อน้ำมันก่อนออกเรือ (%)", base .. "minFuelMargin", 0, 50, 5, "อ่าน Config.Fuel BOAT_MINUTES_V2 คำนวณว่าพอถึงจุดหมาย+เผื่อไหม")
+        K:slider(sec, "แรงโยนที่รูบนแพ", base .. "raftPower", 0.05, 0.5, 0.01, "รูบนแพอยู่ใกล้ตัว โยนเบา")
         sec:Paragraph({ Title = "สู้ปลา", Content = "ใช้ ReelSim ของเกมจำลอง+ตรวจซ้ำก่อนส่ง · ยังไม่ยืนยันกับ server (ดูผลในสถานะ/แจ้งเตือน)" })
         K:slider(sec, "รอเวลาจริงต่อการสู้ (x frames)", base .. "fightPace", 0, 2, 0.1, "1 = รอเท่าเวลาที่ผู้เล่นจริงต้องใช้ · 0 = ส่งทันที (เสี่ยง)")
         K:slider(sec, "ถือ/ปล่อยขั้นต่ำ (step)", base .. "minDwell", 1, 10, 1, "มากขึ้น = สลับน้อยลง/เหมือนคนขึ้น")
@@ -5150,6 +6221,8 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 30, 200, 5)
         K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
         K:slider(sec, "ผลขั้นต่ำบนต้นก่อนปีน", base .. "minFruit", 1, 10, 1)
+        K:toggle(sec, "หลบหมาเฝ้าสวน", base .. "dogAvoid", "ข้ามต้นที่มีหมา (OrchardOwners Dog_) อยู่ใกล้ · Config.DurianClimb.Guard.FALL_ON_HIT = โดนกัดแล้วตก")
+        K:slider(sec, "ระยะห่างจากหมา (stud)", base .. "dogRadius", 10, 80, 1)
     elseif id == "coconut" then
         sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ใช้ prompt ของเกมเริ่มปีน → ขับตัวละครด้วย Humanoid:Move → TwistBegin/Twist ตามซอร์สเกม · v4.3 ใช้เรขาคณิตต้นจริงจาก CoconutTrunk (ความสูง topS · มุมรอบลำต้น) · ทิศหมุนเรียนรู้เองจากมุมที่เหลือ · ลูกที่บิดหล่นลงพื้นให้ Auto Harvest เก็บ" })
         K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
@@ -5158,6 +6231,9 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "ลูกขั้นต่ำบนต้นก่อนปีน", base .. "minNuts", 1, 5, 1)
     elseif id == "rubber_tap" then
         K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง · ยืนยันจาก attr Job")
+        K:toggle(sec, "ครบโควตา → เลิกงานรับเงิน → สมัครใหม่", base .. "quitAtQuota", "เกมจ่ายเงินตอนกดเลิกงาน (เช่น 4/4) · ระบบกลับไปจุดสมัครแล้ววนต่อจนกว่าจะปิด")
+        K:slider(sec, "รอก่อนสมัครใหม่: ต่ำสุด (วิ)", base .. "rejoinDelayMin", 0, 600, 5, "Config.RubberJob GUARD.BOT.CHAIN: ทำงานติดกันช่องว่าง < 60 วิ ถือเป็นสัญญาณบอท · ค่าเริ่ม 65–90 วิ")
+        K:slider(sec, "รอก่อนสมัครใหม่: สูงสุด (วิ)", base .. "rejoinDelayMax", 0, 900, 5)
         K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "โหมดถือ: ถือ = TAP.hold + 0.1 + สุ่ม (จำกัดไม่เกิน TAP.stuck-1)")
         K:slider(sec, "มินิเกม: เวลาต่ำสุด (วิ)", base .. "miniMin", 1.2, 10, 0.1, "ขอบล่างจริง = MINI.minSeconds + 0.35 · ค่าเริ่มต้นเป็นค่าที่เลือกเอง (เกมใช้ autoSeconds=2.2)")
         K:slider(sec, "มินิเกม: เวลาสูงสุด (วิ)", base .. "miniMax", 1.2, 20, 0.1, "ไม่เกิน MINI.maxSeconds-1 · เวลาต่างกันทุกต้น")
@@ -5167,7 +6243,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "รอให้ระยะย้ายต้นอยู่ในเกณฑ์ก่อนกรีด", base .. "hopGuard", "Config.RubberJob.allowedHop = max(16,ความเร็ว)×1.5×วินาที+25 · เกินเกณฑ์ = สัญญาณ bigHops ของ GUARD.BOT (ใช้ร่วมกับโหมด tween/blink/teleport ได้ปลอดภัยขึ้น)")
         K:slider(sec, "พักหลังจบกะ: ต่ำสุด (วิ)", base .. "shiftRestMin", 0, 900, 15, "กันสัญญาณ GUARD.BOT.CHAIN (ทำงานต่อกะติดกันช่องว่าง < 60 วิ)")
         K:slider(sec, "พักหลังจบกะ: สูงสุด (วิ)", base .. "shiftRestMax", 0, 1800, 15)
-        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · ใช้คู่กับ Auto Latex Collection ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
+        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · เปิดพร้อม \"ขโมยขี้ยาง\" ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
     elseif id == "garden" then
         K:toggle(sec, "ปลูก", base .. "plant")
         K:toggle(sec, "เก็บเกี่ยว", base .. "harvest")
@@ -5183,6 +6259,12 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "เวลาขั้นต่ำอ่านจาก Config.Orchard · ไม่เกิน STALE_AFTER-1")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
         K:slider(sec, "พักถ้วยที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:toggle(sec, "หลบสายตาคนเฝ้าสวน", base .. "guardAvoid", "ข้ามถ้วยที่อยู่ในมุมมอง/ระยะของคนเฝ้า (Config.Orchard Sight fov 110 · range 60 · กลางคืน 35)")
+        K:slider(sec, "ระยะเผื่อจากสายตา (stud)", base .. "guardMargin", 0, 40, 1)
+        K:slider(sec, "ขโมยกี่ถ้วยแล้วออกจากป่ายาง", base .. "stealsPerRun", 1, 10, 1)
+        K:slider(sec, "รัศมีป่ายางที่ต้องออกให้พ้น (stud)", base .. "leaveRadius", 30, 200, 5)
+        K:toggle(sec, "มีดาวแล้วไปซ่อนจนดาวหาย", base .. "escape")
+        hideControls(sec, base)
         sec:Paragraph({ Title = "เงื่อนไขของเกม", Content = "ต้องไม่มี Job · ถือ Rubber Can · Cups < ความจุ · กระป๋องเต็มต้องเทลงตะกร้า (ขั้นเทยังขาดข้อมูล: ใช้พรีเซ็ต dump)" })
     elseif id == "sack_catch" then
         K:slider(sec, "จุดกดในช่วงสีเขียว (0=ท้าย · 1=ต้น)", base .. "aim", 0.1, 0.9, 0.05, "กลางช่วง = 0.5 · ช่วงมาจาก Config.DurianSack.window")
@@ -5218,6 +6300,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "ไม่ขายของขโมย (stolen)", base .. "skipStolen")
         K:slider(sec, "ขายเมื่อมีอย่างน้อย (ชิ้น)", base .. "minItems", 1, 50, 1)
         K:slider(sec, "ขายเมื่อมูลค่าอย่างน้อย (฿)", base .. "minValue", 0, 20000, 100)
+        K:slider(sec, "จับจังหวะราคา: ขายเมื่อราคา ≥ x เท่าราคาปกติ", base .. "minPriceRatio", 0, 1.5, 0.05, "เทียบ price กับ plain จาก SellQuote · 0 = ขายเลย · ถังเต็มขายทันที")
         K:setInput(sec, "mutation ที่ไม่ขาย", base .. "protectMutations", "คั่นด้วย , เช่น Gold, Rainbow")
         K:setInput(sec, "ชนิดที่ไม่ขาย", base .. "protectSpecies", "เช่น Barramundi, MudCrab")
         K:slider(sec, "ไม่ขายปลาหนัก ≥ (kg, 0=ปิด)", base .. "protectMinWeight", 0, 300, 1)
@@ -5248,6 +6331,44 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "รับรางวัลรายวัน (Claim)", base .. "claimLogin")
         K:toggle(sec, "รับรางวัลกลุ่ม (GroupClaim)", base .. "claimGroup", "ถ้าไม่ได้อยู่ในกลุ่มของเกม server จะไม่ให้ · ระบบจะพัก 1 ชม. แล้วลองใหม่")
         sec:Paragraph({ Title = "ยังไม่ทำ", Content = "รางวัลเล่นครบเวลา (play) — ล็อกไม่เห็นคำสั่งรับ · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" ในแท็บ Dump & Spy" })
+    elseif id == "cage_loop" then
+        K:toggle(sec, "กระชังว่าง → ตกปลาที่แพมาเติม", base .. "fill")
+        K:slider(sec, "เติมถึงกี่ตัวต่อกระชัง (0 = เต็ม)", base .. "fillTo", 0, 50, 1)
+        K:slider(sec, "เทลงกระชังเมื่อถังมี (ตัว)", base .. "pourAt", 1, 20, 1)
+        K:toggle(sec, "ให้อาหารปลา", base .. "feed")
+        K:slider(sec, "ให้อาหารทุก (วิ)", base .. "feedEvery", 180, 900, 5, "Config.CageFeed.CAGE_COOLDOWN = 180 วิ")
+        K:toggle(sec, "อาหารหมด → ซื้อที่แม่ค้าปลา", base .. "buyFeed")
+        K:slider(sec, "ซื้อครั้งละ (ถุง)", base .. "feedBags", 1, 5, 1)
+        K:toggle(sec, "ปลาโต → ขนขึ้นรถ → ขาย", base .. "sellGrown")
+        K:slider(sec, "ปลาโตขั้นต่ำก่อนขาย", base .. "minReady", 1, 30, 1)
+        sec:Paragraph({ Title = "ใช้ร่วม", Content = "ใช้ตั้งค่าเบ็ด/สู้ปลาจาก \"Auto Fishing\" (บังคับจุด = รูบนแพ) · ขายใช้ตั้งค่า \"Auto Sell\" · อย่าเปิดพร้อม Auto Fishing" })
+    elseif id == "sell_loop" then
+        K:slider(sec, "ขายเมื่อปลาในลังเรือ ≥ (0 = ลังเต็ม)", base .. "crateSellAt", 0, 100, 1)
+        K:slider(sec, "ยกลังสูงสุด", base .. "maxCrates", 1, 6, 1)
+        sec:Button({ Name = "บันทึกจุดจอดขาย = ตำแหน่งเรือตอนนี้", Description = "จอดเรือใกล้แม่ค้าปลาก่อนแล้วกด (ครั้งเดียว)", Callback = function()
+            local ok, msg = sys.recordDock(core.ctx)
+            core.notify(ok and "Success" or "Error", sys.name, tostring(msg))
+        end })
+        sec:Paragraph({ Title = "ลำดับ", Content = "ตกปลาบนเรือที่ทะเลเปิด (ตั้งค่าจาก Auto Fishing) → ถังเต็มเทลงลังเรือ → ลังถึงเกณฑ์ → ขับเรือกลับจุดจอด → ยกลัง → ขาย (Auto Sell) → ออกทะเลต่อ" })
+    elseif id == "palm" then
+        K:slider(sec, "ขโมยต่อรอบ (ลูก)", base .. "perRun", 1, 12, 1, "ตะกร้ารถจุ capacity=6 (Spy)")
+        K:toggle(sec, "ขี่รถมาทำ + ใส่ตะกร้ารถ", base .. "useBike")
+        K:slider(sec, "รถต้องอยู่ใกล้ผลภายใน (stud)", base .. "bikeNear", 10, 120, 5)
+        K:toggle(sec, "หลบสายตาคนเฝ้าสวน", base .. "guardAvoid")
+        K:slider(sec, "ระยะเผื่อจากสายตา (stud)", base .. "guardMargin", 0, 40, 1)
+        K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 100, 3000, 50)
+        K:dropdown(sec, "ขี่รถหนีไปที่", base .. "escapeTo", { "home", "custom" }, "home = จุดจอดรถที่แปลงของเรา · custom = X/Z ด้านล่าง")
+        K:input(sec, "จุดหนี X", base .. "escapeX", "0", nil, true)
+        K:input(sec, "จุดหนี Z", base .. "escapeZ", "0", nil, true)
+        hideControls(sec, base)
+    elseif id == "law" then
+        K:toggle(sec, "มีดาว → ไปซ่อนจนดาวหาย", base .. "autoHide")
+        K:slider(sec, "ซ่อนเมื่อดาว ≥", base .. "minStars", 1, 5, 1)
+        K:toggle(sec, "มินิเกมดิ้นหลุดกุญแจมือ (ทดลอง)", base .. "autoCuff", "กดปุ่ม \"ดิ้น\" ของเกมตอนเข็มอยู่ในโซนเขียว (อ่านจาก CuffPullGui) · ยังไม่ได้ทดสอบในเกม")
+        hideControls(sec, base)
+    elseif id == "raft_upgrade" then
+        K:slider(sec, "เงินสำรองที่ไม่แตะ (฿)", base .. "reserve", 0, 100000, 500)
+        K:slider(sec, "อัปถึงเลเวลสูงสุด", base .. "maxLevel", 1, 10, 1, "จำกัดด้วย maxOpenLevel จาก StateChanged ด้วย")
     elseif id == "resources" then
         K:toggle(sec, "แจ้งเตือนถังเต็ม", base .. "notifyBucketFull")
         K:toggle(sec, "แจ้งเตือนลอบมีของ", base .. "notifyHarvestReady")
@@ -5258,12 +6379,17 @@ local function systemControls(sec, sys, base)
 end
 
 local grp = window:Group({ Name = "Auto Farm", Short = "ฟาร์ม", Icon = "zap", Category = "ฟาร์ม" })
+-- หน้าละงาน (ระบบที่เป็นงานเดียวกันรวมไว้หน้าเดียว)
 local pages = {
-    { cat = "sea", title = "ทะเล", icon = "navigation" },
-    { cat = "land", title = "บนบก", icon = "sparkles" },
-    { cat = "vehicle", title = "ยานพาหนะ", icon = "gamepad" },
-    { cat = "market", title = "ตลาด", icon = "shopping-bag" },
-    { cat = "core", title = "ทรัพยากร", icon = "gauge" },
+    { cat = "fish", title = "ตกปลา / กระชัง", icon = CAT_ICON.fish },
+    { cat = "rubber", title = "งานยาง", icon = CAT_ICON.rubber },
+    { cat = "durian", title = "งานทุเรียน", icon = CAT_ICON.durian },
+    { cat = "palm", title = "งานปาล์ม", icon = CAT_ICON.palm },
+    { cat = "orchard", title = "มะพร้าว / สวน", icon = CAT_ICON.orchard },
+    { cat = "vehicle", title = "ยานพาหนะ", icon = CAT_ICON.vehicle },
+    { cat = "market", title = "ตลาด / อัปเกรด", icon = CAT_ICON.market },
+    { cat = "safety", title = "หลบตำรวจ", icon = CAT_ICON.safety },
+    { cat = "core", title = "ทรัพยากร", icon = CAT_ICON.core },
 }
 for _, pg in ipairs(pages) do
     local page = grp:Page(pg.title, pg.icon)
@@ -5606,6 +6732,12 @@ K:slider(sG, "หน่วงก่อนลองใหม่ (วิ)", "gener
 K:slider(sG, "อัปเดตแดชบอร์ด (ครั้ง/วิ)", "general.dashboardRate", 0.25, 4, 0.25)
 K:slider(sG, "สุ่มช่วงรอ ±% (จังหวะไม่สม่ำเสมอ)", "general.jitter", 0, 0.6, 0.05, "สุ่มเวลารอระหว่างรอบงาน · Config.RubberJob.GUARD.BOT ดูความสม่ำเสมอของจังหวะ (SAME_SD 0.05)")
 K:toggle(sG, "เปิดระบบเดิมต่ออัตโนมัติเมื่อรันใหม่", "general.resumeOnLoad", "ตรวจว่าเป็นเกมเดียวกันก่อนเปิดต่อ")
+local sV = tSet:Section({ Name = "รถ / เรือ", Side = "Left", Icon = "gamepad" })
+K:dropdown(sV, "วิธีขับอัตโนมัติ", "general.driveMode", { "push", "steer" }, "push = ตั้งทิศ+ความเร็วตรง (เสถียรกว่า) · steer = บังคับคันเร่ง/เลี้ยวแบบเกม")
+K:slider(sV, "ความเร็วขับเรืออัตโนมัติ (stud/วิ)", "general.driveSpeedBoat", 10, 150, 1)
+K:slider(sV, "ความเร็วขับรถอัตโนมัติ (stud/วิ)", "general.driveSpeedBike", 10, 150, 1)
+K:slider(sV, "บูสต์ความเร็วเรือตอนขับเอง (0 = ปิด)", "general.boostBoat", 0, 200, 1, "ตั้งความเร็วเป้าหมายตอนกดคันเร่ง · เฉพาะเรือของเรา")
+K:slider(sV, "บูสต์ความเร็วรถตอนขับเอง (0 = ปิด)", "general.boostBike", 0, 200, 1, "เร็วเกินไป server อาจดึงกลับ/ตรวจจับ ใช้ค่าพอดี")
 local sU = tSet:Section({ Name = "หน้าต่าง", Side = "Right", Icon = "palette" })
 sU:Slider({ Name = "ขนาด UI", Min = 0.6, Max = 1.5, Step = 0.05, Default = window:GetLayout().user or 1, Callback = function(v) window:SetUserScale(v) end })
 sU:Slider({ Name = "ความโปร่งพื้นหลัง", Min = 0, Max = 0.6, Step = 0.05, Default = window:GetLayout().glass or 0, Callback = function(v) window:SetGlass(v) end })
@@ -5979,7 +7111,7 @@ function Inv.normalizeQuote(data)
                     else
                         items[#items + 1] = {
                             kind = "fish", id = it.id, species = it.species, mutation = it.mutation, count = 1,
-                            price = tonumber(it.price) or 0, weight = tonumber(it.weightKg), sex = it.sex,
+                            price = tonumber(it.price) or 0, plain = tonumber(it.plain), weight = tonumber(it.weightKg), sex = it.sex,
                             source = src.kind, boat = src.boat == true,
                         }
                     end
@@ -6066,6 +7198,259 @@ function Inv:summaryText()
 end
 
 return Inv
+end
+__MODS['Managers/LawEscape'] = function(...)
+-- Managers/LawEscape: ดาว (WantedStars) · หลบคนเฝ้าสวน · ซ่อนจนดาวหาย · มินิเกมดิ้นหลุดกุญแจมือ (ทดลอง)
+-- ข้อมูล: attr ผู้เล่น WantedStars/ThiefTag (RubberJobClient) · Notify WANTED_STAR_ADD (Spy 09:22)
+--   Config.Law.Wanted.DECAY_SECONDS=45 · Config.PoliceAI MAX_CHASE_SECONDS=120, UNSTICK_SEEN_RANGE=150
+--   คนเฝ้าสวน Workspace.OrchardOwners.Owner_* (attr GunState) · Config.OrchardOwners.Sight {fov=110, range=60, nightRange=35} · Shoot.maxRange=45
+--   หมาเฝ้าสวน Workspace.OrchardOwners.Dog_* (attr State)
+--   มินิเกม: ScreenGui "CuffPullGui" (ชื่ออยู่ใน Config.ClientIntegrity.KNOWN_UI) · ภาพ: "กดตอนขีดอยู่ในช่องเขียว โดน 2 ทีหลุด" ปุ่ม "ดิ้น!"
+--   remote CuffTugPress(number) ถูกส่งโดยสคริปต์เกม (PlayerScripts.CuffPull) → ระบบนี้กดปุ่มของเกม ไม่ส่ง remote เอง
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local L = {}
+
+L.SIGHT = { fov = 110, range = 60, nightRange = 35, shootRange = 45 } -- ค่าเริ่ม = Config.OrchardOwners (Modules_05) · โหลดจริงตอนรันถ้าทำได้
+L.OPEN_SEA = Vector3.new(-916, 0.8, -1101) -- จุดที่ CastLine ตอบ zone="OpenSea" (Spy 08:56) = น้ำแน่นอน
+
+function L.loadSight()
+    pcall(function()
+        local cfg = require(game:GetService("ReplicatedStorage").Shared.Config.OrchardOwners)
+        if type(cfg.Sight) == "table" then
+            L.SIGHT.fov = tonumber(cfg.Sight.fov) or L.SIGHT.fov
+            L.SIGHT.range = tonumber(cfg.Sight.range) or L.SIGHT.range
+            L.SIGHT.nightRange = tonumber(cfg.Sight.nightRange) or L.SIGHT.nightRange
+        end
+        if type(cfg.Shoot) == "table" then L.SIGHT.shootRange = tonumber(cfg.Shoot.maxRange) or L.SIGHT.shootRange end
+    end)
+end
+
+function L.stars(api)
+    local lp = api.lp
+    return lp and (tonumber(lp:GetAttribute("WantedStars")) or 0) or 0
+end
+
+local function npcs(prefix)
+    local out = {}
+    local f = Workspace:FindFirstChild("OrchardOwners")
+    if not f then return out end
+    for _, m in ipairs(f:GetChildren()) do
+        if m:IsA("Model") and m.Name:sub(1, #prefix) == prefix then
+            local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+            if r and r:IsA("BasePart") then
+                out[#out + 1] = { model = m, pos = r.Position, look = r.CFrame.LookVector, state = m:GetAttribute("State"), gun = m:GetAttribute("GunState") }
+            end
+        end
+    end
+    return out
+end
+function L.guards() return npcs("Owner_") end
+function L.dogs() return npcs("Dog_") end
+
+-- บริสุทธิ์: คนเฝ้ามองเห็นจุด p ไหม (ระยะ + มุมกรวย fov บนระนาบ XZ)
+function L.seen(p, g, fov, range)
+    local d = Vector3.new(p.X - g.pos.X, 0, p.Z - g.pos.Z)
+    local dist = d.Magnitude
+    if dist > range then return false end
+    if dist < 4 then return true end
+    local look = Vector3.new(g.look.X, 0, g.look.Z)
+    if look.Magnitude < 1e-3 then return true end
+    local cos = (d.Unit):Dot(look.Unit)
+    return cos >= math.cos(math.rad(fov / 2))
+end
+
+-- บริสุทธิ์: จุด p ปลอดภัยจากคนเฝ้าทุกคน (นอกกรวยมอง และไกลกว่า margin จากตัว)
+function L.safeFrom(p, guards, fov, range, margin)
+    for _, g in ipairs(guards) do
+        if (Vector3.new(p.X - g.pos.X, 0, p.Z - g.pos.Z)).Magnitude < (margin or 12) then return false, g end
+        if L.seen(p, g, fov, range) then return false, g end
+    end
+    return true
+end
+
+function L.nearestDog(p, radius)
+    for _, d in ipairs(L.dogs()) do
+        if (Vector3.new(p.X - d.pos.X, 0, p.Z - d.pos.Z)).Magnitude < radius then return d end
+    end
+    return nil
+end
+
+local function leaveSeat(api)
+    local h = api.hum()
+    if h and h.SeatPart then
+        h.Sit = false
+        h.Jump = true
+        U.waitUntil(function() return h.SeatPart == nil end, 2, 0.1)
+    end
+end
+
+-- บริสุทธิ์: จุดซ่อนตามโหมด
+function L.hidePoint(mode, from, opt)
+    opt = opt or {}
+    if mode == "under" then return Vector3.new(from.X, tonumber(opt.underY) or -40, from.Z) end
+    if mode == "sea" then
+        local p = opt.seaPoint or L.OPEN_SEA
+        return Vector3.new(p.X, (tonumber(opt.waterY) or 0.8) + (tonumber(opt.floatHeight) or 3), p.Z)
+    end
+    if mode == "custom" then return Vector3.new(tonumber(opt.x) or 0, tonumber(opt.y) or 10, tonumber(opt.z) or 0) end
+    return nil
+end
+
+-- ทวีนตัวละคร (ไม่ชนอะไร) แล้วยึดไว้ด้วย Anchored · คืน ok, why
+function L.tweenRoot(api, goal, speed, token)
+    local root = api.hrp()
+    if not root then return false, "ไม่มีตัวละคร" end
+    root.Anchored = true
+    local dist = (root.Position - goal).Magnitude
+    local dur = math.max(0.1, dist / math.max(8, speed or 60))
+    local rot = root.CFrame - root.CFrame.Position
+    local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(goal) * rot })
+    tw:Play()
+    local t0 = U.now()
+    while U.now() - t0 < dur + 0.5 do
+        if token and token.cancelled then tw:Cancel() return false, "cancelled" end
+        if not api.alive() then tw:Cancel() return false, "ตัวละครตาย" end
+        task.wait(0.05)
+    end
+    return true
+end
+
+function L.release(api)
+    local root = api.hrp()
+    if root then
+        root.Anchored = false
+        pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+    end
+end
+
+-- ซ่อนจนดาวหาย · opt = { mode, speed, maxWait, returnBack, underY, seaPoint, floatHeight, x,y,z, status=function }
+-- คืน ok, msg
+function L.hideUntilClear(api, token, opt)
+    opt = opt or {}
+    local mode = opt.mode or "sea"
+    if mode == "none" then return true, "ไม่ซ่อน (ตั้งค่า none)" end
+    if L.stars(api) <= 0 then return true, "ไม่มีดาว" end
+    leaveSeat(api)
+    local root = api.hrp()
+    if not root then return false, "ไม่มีตัวละคร" end
+    local from = root.Position
+    local goal = L.hidePoint(mode, from, opt)
+    if not goal then return false, "โหมดซ่อนไม่รู้จัก: " .. tostring(mode) end
+    if opt.status then opt.status(("ไปซ่อน (%s) ดาว %d"):format(mode, L.stars(api))) end
+    -- โหมดใต้แมพ: ลงตรง ๆ · โหมดอื่น: ขึ้นสูงก่อนแล้วข้ามไป (ไม่ลากผ่านพื้น/ตึก)
+    if mode ~= "under" then
+        local okUp = L.tweenRoot(api, Vector3.new(from.X, math.max(from.Y, goal.Y) + 40, from.Z), opt.speed, token)
+        if not okUp then L.release(api) return false, "ขึ้นไม่ได้" end
+        local okX = L.tweenRoot(api, Vector3.new(goal.X, math.max(from.Y, goal.Y) + 40, goal.Z), opt.speed, token)
+        if not okX then L.release(api) return false, "ไปจุดซ่อนไม่ได้" end
+    end
+    local ok, why = L.tweenRoot(api, goal, opt.speed, token)
+    if not ok then L.release(api) return false, why end
+    local t0 = U.now()
+    local maxWait = tonumber(opt.maxWait) or 600
+    while L.stars(api) > 0 do
+        if token and token.cancelled then L.release(api) return false, "cancelled" end
+        if not api.alive() then return false, "ตัวละครตาย" end
+        if U.now() - t0 > maxWait then L.release(api) return false, ("ดาวยังไม่หายใน %d วิ"):format(maxWait) end
+        if opt.status then opt.status(("ซ่อนอยู่ (%s) · ดาว %d · %d วิ"):format(mode, L.stars(api), math.floor(U.now() - t0))) end
+        local r = api.hrp()
+        if r and not r.Anchored then r.Anchored = true end
+        task.wait(0.5)
+    end
+    if opt.returnBack ~= false then
+        if mode ~= "under" then
+            L.tweenRoot(api, Vector3.new(goal.X, math.max(from.Y, goal.Y) + 40, goal.Z), opt.speed, token)
+            L.tweenRoot(api, Vector3.new(from.X, math.max(from.Y, goal.Y) + 40, from.Z), opt.speed, token)
+        end
+        L.tweenRoot(api, from + Vector3.new(0, 3, 0), opt.speed, token)
+    end
+    L.release(api)
+    return true, ("ดาวหายแล้ว (ซ่อน %d วิ)"):format(math.floor(U.now() - t0))
+end
+
+-- ออกจากรัศมี radius รอบ center ไปทางที่ห่างคนเฝ้า (ใช้หลังขโมย) · ใช้ pathfinding ของ ctx ตามโหมดที่ผู้ใช้เลือก
+function L.leaveArea(ctx, token, center, radius)
+    local me = ctx.api.pos()
+    if not me then return false, "ไม่มีตัวละคร" end
+    local away = Vector3.new(me.X - center.X, 0, me.Z - center.Z)
+    if away.Magnitude < 1 then away = Vector3.new(1, 0, 0) end
+    local goal = center + away.Unit * (radius + 15)
+    goal = Vector3.new(goal.X, me.Y, goal.Z)
+    return ctx.path:moveTo(goal, token, { arrive = 6, timeout = 60, flat = true })
+end
+
+----------------------------------------------------------------
+-- มินิเกมดิ้นหลุด (ทดลอง · อ่าน UI ของเกม แล้วกดปุ่มของเกม)
+----------------------------------------------------------------
+L.cuff = { on = false, presses = 0, lastPress = 0, status = "-" }
+
+local function isGreen(c) return c.G > 0.55 and c.R < 0.55 and c.B < 0.6 end
+local function isLight(c) return c.R > 0.8 and c.G > 0.8 and c.B > 0.8 end
+
+-- บริสุทธิ์ (รับรายการกรอบ): หา (เข็ม, ช่องเขียว) แล้วบอกว่าเข็มอยู่ในช่องเขียวไหม
+-- frames = { {x, w, y, h, color, kind="frame"} }
+function L.cuffInZone(frames)
+    local zone, needle
+    for _, f in ipairs(frames) do
+        if f.w >= 10 and isGreen(f.color) then
+            if not zone or f.w > zone.w then zone = f end
+        end
+    end
+    for _, f in ipairs(frames) do
+        if f.w <= 8 and f.h >= 8 and isLight(f.color) then needle = f end
+    end
+    if not (zone and needle) then return nil end
+    local cx = needle.x + needle.w / 2
+    return cx >= zone.x and cx <= zone.x + zone.w, zone, needle
+end
+
+function L.cuffStep(api)
+    local pg = api.lp and api.lp:FindFirstChildOfClass("PlayerGui")
+    local gui = pg and pg:FindFirstChild("CuffPullGui")
+    if not (gui and gui.Enabled ~= false) then L.cuff.status = "ไม่มีมินิเกม" return false end
+    local frames, button = {}, nil
+    for _, d in ipairs(gui:GetDescendants()) do
+        if d:IsA("GuiObject") and d.Visible then
+            if (d:IsA("TextButton") or d:IsA("ImageButton")) then
+                local txt = d:IsA("TextButton") and d.Text or ""
+                if txt:find("ดิ้น", 1, true) or not button then button = d end
+            elseif d:IsA("Frame") and d.BackgroundTransparency < 0.9 then
+                frames[#frames + 1] = { x = d.AbsolutePosition.X, w = d.AbsoluteSize.X, y = d.AbsolutePosition.Y, h = d.AbsoluteSize.Y, color = d.BackgroundColor3, obj = d }
+            end
+        end
+    end
+    if not button then L.cuff.status = "หาปุ่มดิ้นไม่เจอ" return false end
+    local inZone = L.cuffInZone(frames)
+    if inZone == nil then L.cuff.status = "อ่านเข็ม/ช่องเขียวไม่ได้" return false end
+    if inZone and U.now() - L.cuff.lastPress > 0.35 then
+        L.cuff.lastPress = U.now()
+        if C.activateButton(button) then
+            L.cuff.presses += 1
+            L.cuff.status = "กดดิ้น " .. L.cuff.presses .. " ครั้ง"
+            return true
+        end
+        L.cuff.status = "กดปุ่มไม่ได้ (ไม่มี getconnections/firesignal)"
+    end
+    return false
+end
+
+function L.startCuff(api, maid)
+    if L.cuffConn then return end
+    L.cuffConn = game:GetService("RunService").Heartbeat:Connect(function()
+        if not L.cuff.on then return end
+        local ok, err = pcall(L.cuffStep, api)
+        if not ok then L.cuff.status = "error: " .. tostring(err) end
+    end)
+    maid:Give(L.cuffConn)
+end
+
+return L
 end
 __MODS['Managers/MultiTaskController'] = function(...)
 -- Managers/MultiTaskController: ล็อกทรัพยากรร่วม (ตัวละคร / เรือ / รถ / วัตถุในเกม)
@@ -6773,6 +8158,72 @@ function S:status()
 end
 
 return S
+end
+__MODS['Managers/SpeedBoost'] = function(...)
+-- Managers/SpeedBoost: เพิ่มความเร็วรถ/เรือตอนผู้เล่นขับเอง (ตั้งในแท็บตั้งค่า · 0 = ปิด)
+-- ทำงานเมื่อ: นั่งที่คนขับของยานเรา (VehicleSeat) และกดคันเร่ง (seat.Throttle ≠ 0) → ตั้งความเร็วแนวราบเป็นค่าเป้าหมายตามทิศหน้ายาน
+-- ขณะนั่งคนขับ client เป็นเจ้าของฟิสิกส์ยาน · ยังไม่ยืนยันว่าเกมมีตัวตรวจความเร็วฝั่ง server (ดู Config.VehicleFeel/VehicleTick ในเกม)
+local req = ...
+local U = req("Core/Util")
+
+local SB = {}
+SB.__index = SB
+
+function SB.new(api)
+    return setmetatable({ api = api, speed = { Boat = 0, Motorbike = 0 }, active = false, conn = nil, paused = false }, SB)
+end
+
+-- บริสุทธิ์: ความเร็วใหม่ (เก็บแกน Y เดิม)
+function SB.boosted(vel, look, target, throttle)
+    if target <= 0 or throttle == 0 then return nil end
+    local dir = Vector3.new(look.X, 0, look.Z)
+    if dir.Magnitude < 1e-3 then return nil end
+    dir = dir.Unit * (throttle > 0 and 1 or -1)
+    local back = throttle < 0 and 0.5 or 1
+    return dir * target * back + Vector3.new(0, vel.Y, 0)
+end
+
+function SB:kindOf(seat)
+    local vf = self.api.vehiclesFolder and self.api.vehiclesFolder()
+    if not vf then return nil end
+    local m = seat
+    while m and m.Parent ~= vf do m = m.Parent end
+    if not (m and m:IsA("Model")) then return nil end
+    if m:GetAttribute("OwnerUserId") ~= (self.api.lp and self.api.lp.UserId) then return nil end
+    if m.Name:sub(1, 4) == "Boat" then return "Boat", m end
+    if m.Name:sub(1, 9) == "Motorbike" then return "Motorbike", m end
+    return nil
+end
+
+function SB:step()
+    if self.paused then return end
+    local h = self.api.hum()
+    local seat = h and h.SeatPart
+    if not (seat and seat:IsA("VehicleSeat")) then self.active = false return end
+    local kind, m = self:kindOf(seat)
+    if not kind then return end
+    local target = tonumber(self.speed[kind]) or 0
+    if target <= 0 then self.active = false return end
+    local throttle = seat.Throttle
+    if throttle == 0 then throttle = seat.ThrottleFloat end
+    local root = m.PrimaryPart or seat
+    local v = SB.boosted(root.AssemblyLinearVelocity, seat.CFrame.LookVector, target, throttle)
+    if v then
+        root.AssemblyLinearVelocity = v
+        self.active = true
+    end
+end
+
+function SB:start(maid)
+    if self.conn then return end
+    self.conn = game:GetService("RunService").Heartbeat:Connect(function()
+        local ok, err = pcall(self.step, self)
+        if not ok and not self.warned then self.warned = true warn("[TripleX] SpeedBoost: " .. tostring(err)) end
+    end)
+    maid:Give(self.conn)
+end
+
+return SB
 end
 __MODS['Managers/StatisticsManager'] = function(...)
 -- Managers/StatisticsManager: สถิติจากผลลัพธ์จริงเท่านั้น (ค่าที่ server ตอบ / เหตุการณ์จาก server)

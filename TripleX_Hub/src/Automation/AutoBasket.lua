@@ -7,7 +7,7 @@ local C = req("Automation/Common")
 local V = req("Automation/VehicleDriver")
 
 local S = {
-    id = "basket", name = "Auto Basket (ใส่ตะกร้ารถ)", category = "land", order = 10,
+    id = "basket", name = "Auto Basket (ใส่ตะกร้ารถ)", category = "orchard", order = 4,
     locks = { "character" }, interval = 1.5, cycleTimeout = 90, supportsPause = true,
     defaults = { callBike = true, reach = 4 },
     status = "-",

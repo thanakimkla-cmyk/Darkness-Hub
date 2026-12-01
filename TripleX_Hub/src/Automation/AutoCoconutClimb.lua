@@ -16,7 +16,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local S = {
-    id = "coconut", name = "Auto Coconut Climb (ปีนมะพร้าว · ทดลอง)", category = "land", order = 7,
+    id = "coconut", name = "Auto Coconut Climb (ปีนมะพร้าว · ทดลอง)", category = "orchard", order = 1,
     locks = { "character" }, interval = 3, cycleTimeout = 160, supportsPause = true,
     defaults = { maxDistance = 400, blockSec = 120, climbTimeout = 70, minNuts = 1 },
     status = "-",

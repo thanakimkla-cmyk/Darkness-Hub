@@ -7,6 +7,7 @@
 local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
+local L = req("Managers/LawEscape")
 
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -24,9 +25,12 @@ local function sharedModule(...)
 end
 
 local S = {
-    id = "latex", name = "Auto Latex Collection (เคาะขี้ยางจากถ้วย)", category = "land", order = 8,
+    id = "latex", name = "ขโมยขี้ยาง (Steal Latex)", category = "rubber", order = 2,
     locks = { "character" }, interval = 1, cycleTimeout = 90, supportsPause = true,
-    defaults = { maxDistance = 600, blockSec = 60, holdJitter = 0.4, autoEquipCan = true },
+    defaults = { maxDistance = 600, blockSec = 60, holdJitter = 0.4, autoEquipCan = true,
+        guardAvoid = true, guardMargin = 12, stealsPerRun = 1, leaveRadius = 70, escape = true,
+        hideMode = "sea", hideSpeed = 60, hideMaxWait = 600, hideReturn = true, hideUnderY = -40, hideX = 0, hideY = 10, hideZ = 0 },
+    stealCount = 0,
     status = "-",
     WAITING_FOR = "ขั้นเทกระป๋องเต็มลงตะกร้า: dump Orchard.Prompts/BasketRig (พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\")",
 }
@@ -138,12 +142,27 @@ function S.cycle(ctx, token)
     local hw = handsWhy(lp, api.char())
     if hw then return { ok = false, msg = hw, wait = 8 } end
 
-    local cands = C.candidates(S.prompts(t.promptName), function(p)
+    -- ไม่เลือกถ้วยที่คนเฝ้าสวนมองเห็น (Config.OrchardOwners.Sight · กลางคืนใช้ nightRange)
+    local prompts = S.prompts(t.promptName)
+    local skipped = 0
+    if cfg.guardAvoid ~= false then
+        L.loadSight()
+        local guards = L.guards()
+        local clock = game:GetService("Lighting").ClockTime
+        local range = (clock < 6 or clock > 18) and L.SIGHT.nightRange or L.SIGHT.range
+        local keep = {}
+        for _, pr in ipairs(prompts) do
+            local pos = api.promptPos(pr)
+            if pos and L.safeFrom(pos, guards, L.SIGHT.fov, range, cfg.guardMargin) then keep[#keep + 1] = pr else skipped += 1 end
+        end
+        prompts = keep
+    end
+    local cands = C.candidates(prompts, function(p)
         local m = p.Parent and p.Parent.Parent
         return "latex:" .. tostring(m and m.Name)
     end, nil, api)
     local pick = ctx.target:pick(S.id, cands, api.pos(), cfg.maxDistance)
-    if not pick then return { ok = true, idle = true, msg = "ไม่มีถ้วยในระยะ", wait = 5 } end
+    if not pick then return { ok = true, idle = true, msg = ("ไม่มีถ้วยที่ปลอดภัยในระยะ (คนเฝ้ามองเห็น %d ถ้วย)"):format(skipped), wait = 4 } end
     local prompt = pick.ref
     local model = prompt.Parent and prompt.Parent.Parent
     if not model then return { ok = false, msg = "ถ้วยหายไป" } end
@@ -242,12 +261,33 @@ function S.cycle(ctx, token)
     if t.capacity and cupsAfter >= t.capacity then
         ctx.notify("Warning", S.name, "กระป๋องเต็ม (" .. cupsText(can, t.capacity) .. ") ต้องเทลงตะกร้า", { category = "resource", dedupe = "latex:full" })
     end
-    return done({
+    if conn then conn:Disconnect() conn = nil end
+    S.stealCount += 1
+    local msg = ("ขโมยขี้ยางแล้ว (%s) Cups %d→%d"):format(tostring(f.key), cupsBefore, cupsAfter)
+    -- ขโมยครบรอบ หรือมีดาวแล้ว → ออกจากสวน แล้วซ่อนจนดาวหาย
+    if cfg.escape ~= false and (S.stealCount >= (tonumber(cfg.stealsPerRun) or 1) or L.stars(api) > 0) then
+        S.stealCount = 0
+        S.status = "ออกจากสวนยาง"
+        L.leaveArea(ctx, token, pp, tonumber(cfg.leaveRadius) or 70)
+        U.waitUntil(function() return L.stars(api) > 0 end, 3, 0.1, token)
+        if L.stars(api) > 0 then
+            local okH, whyH = L.hideUntilClear(api, token, {
+                mode = cfg.hideMode, speed = cfg.hideSpeed, maxWait = cfg.hideMaxWait, returnBack = cfg.hideReturn,
+                underY = cfg.hideUnderY, x = cfg.hideX, y = cfg.hideY, z = cfg.hideZ,
+                status = function(tx) S.status = tx end,
+            })
+            msg = msg .. " · " .. tostring(whyH)
+            if not okH then return { ok = false, msg = msg, gained = { latex = 1 } } end
+        else
+            msg = msg .. " · ออกจากสวนแล้ว ไม่มีดาว"
+        end
+    end
+    return {
         ok = true,
-        msg = ("เคาะขี้ยางแล้ว (%s) Cups %d→%d"):format(tostring(f.key), cupsBefore, cupsAfter),
+        msg = msg,
         gained = { latex = 1 },
         wait = 0.4 + math.random() * 0.5,
-    })
+    }
 end
 
 return S

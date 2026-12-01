@@ -8,7 +8,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "refuel", name = "Auto Refuel (เติมน้ำมัน)", category = "vehicle", order = 13,
+    id = "refuel", name = "Auto Refuel (เติมน้ำมัน)", category = "vehicle", order = 4,
     locks = { "character" }, interval = 15, cycleTimeout = 240, supportsPause = true,
     defaults = { boat = true, bike = false, lowPct = 25, targetPct = 90, maxBottles = 6, notifyLow = true },
     status = "-",

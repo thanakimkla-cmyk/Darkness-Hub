@@ -265,4 +265,79 @@ do
     check("recovery retry then stop", d1.action == "retry" and d3.action == "stop")
 end
 
+-- v4.5: ระบบใหม่ (ฟังก์ชันบริสุทธิ์)
+do
+    local CageLoop = treq("Automation/CageLoop")
+    local cfg = { fill = true, fillTo = 0, pourAt = 3, feed = true, feedEvery = 185, sellGrown = true, minReady = 1 }
+    local empty = { { slots = 10, used = 0, ready = 0 }, { slots = 10, used = 0, ready = 0 } }
+    check("cage: ว่าง+ถังว่าง → ตกปลา", CageLoop.nextStep(empty, { count = 0, cap = 8 }, cfg, {}, 1000) == "fish")
+    check("cage: ถังถึง pourAt → เท", CageLoop.nextStep(empty, { count = 3, cap = 8 }, cfg, {}, 1000) == "pour")
+    check("cage: ถังมี 2 < pourAt → ตกต่อ", CageLoop.nextStep(empty, { count = 2, cap = 8 }, cfg, {}, 1000) == "fish")
+    local some = { { slots = 10, used = 4, ready = 0 }, { slots = 10, used = 0, ready = 0 } }
+    local st, i = CageLoop.nextStep(some, { count = 0, cap = 8 }, cfg, {}, 1000)
+    check("cage: มีปลา ยังไม่เคยให้อาหาร → feed 1", st == "feed" and i == 1, tostring(st) .. tostring(i))
+    check("cage: เพิ่งให้อาหาร → ไม่ feed ซ้ำ", CageLoop.nextStep(some, { count = 0, cap = 8 }, cfg, { [1] = 950 }, 1000) == "fish")
+    check("cage: feed ครบรอบ 185 วิ", CageLoop.nextStep(some, { count = 0, cap = 8 }, cfg, { [1] = 800 }, 1000) == "feed")
+    local grown = { { slots = 10, used = 10, ready = 2 } }
+    check("cage: ปลาโต → ขายก่อน", CageLoop.nextStep(grown, { count = 0, cap = 8 }, cfg, {}, 1000) == "sell")
+    local full = { { slots = 10, used = 10, ready = 0 } }
+    check("cage: กระชังเต็ม+ถังมีปลา → ไม่เท", CageLoop.nextStep(full, { count = 5, cap = 8 }, cfg, { [1] = 999 }, 1000) == nil)
+    check("cage: ถังเต็มก่อนถึง pourAt → เท", CageLoop.nextStep(empty, { count = 2, cap = 2 }, cfg, {}, 1000) == "pour")
+    check("cage: เต็ม+ถังว่าง+เพิ่งให้อาหาร → ว่าง", CageLoop.nextStep(full, { count = 0, cap = 8 }, cfg, { [1] = 999 }, 1000) == nil)
+    check("cage: fillTo จำกัดการเติม", CageLoop.nextStep({ { slots = 10, used = 5, ready = 0 } }, { count = 0, cap = 8 }, { fill = true, fillTo = 5, feed = false }, {}, 0) == nil)
+
+    local SellLoop = treq("Automation/SellLoop")
+    check("sellLoop: ลังเต็ม → ขาย", SellLoop.shouldSell(8, 8, 0) and not SellLoop.shouldSell(7, 8, 0))
+    check("sellLoop: เกณฑ์กำหนดเอง", SellLoop.shouldSell(5, 8, 5) and not SellLoop.shouldSell(4, 8, 5))
+    check("sellLoop: ไม่มีข้อมูลลัง → ไม่ขาย", not SellLoop.shouldSell(nil, nil, 0))
+
+    local Raft = treq("Automation/RaftUpgrade")
+    check("raft: เงินพอ → อัป", (Raft.canUpgrade({ money = 5000, nextCost = 3000, raftLevel = 1, maxOpenLevel = 5 }, { reserve = 0, maxLevel = 5 })))
+    check("raft: เงินสำรองกัน", not Raft.canUpgrade({ money = 5000, nextCost = 3000, raftLevel = 1 }, { reserve = 2500, maxLevel = 5 }))
+    check("raft: ถึงเพดาน maxOpenLevel", not Raft.canUpgrade({ money = 1e6, nextCost = 1, raftLevel = 3, maxOpenLevel = 3 }, { maxLevel = 5 }))
+    check("raft: ไม่มี state", not Raft.canUpgrade(nil, {}))
+
+    local Sell = treq("Automation/AutoSell")
+    check("sell priceRatio", math.abs(Sell.priceRatio({ { price = 90, plain = 100 }, { price = 110, plain = 100 } }) - 1) < 1e-9)
+    check("sell priceRatio ไม่มี plain → nil", Sell.priceRatio({ { price = 90 } }) == nil)
+
+    local L = treq("Managers/LawEscape")
+    local from = Vector3.new(100, 5, 200)
+    local u = L.hidePoint("under", from, { underY = -60 })
+    check("hide under", u.X == 100 and u.Y == -60 and u.Z == 200)
+    local sea = L.hidePoint("sea", from, {})
+    check("hide sea ลอยเหนือน้ำ", sea.X == L.OPEN_SEA.X and sea.Z == L.OPEN_SEA.Z and sea.Y > 0.8, sea.Y)
+    local c = L.hidePoint("custom", from, { x = 1, y = 2, z = 3 })
+    check("hide custom", c.X == 1 and c.Y == 2 and c.Z == 3)
+    check("hide none → nil", L.hidePoint("none", from, {}) == nil)
+    local g = { pos = Vector3.new(0, 0, 0), look = Vector3.new(0, 0, -1) }
+    check("guard เห็นข้างหน้า", L.seen(Vector3.new(0, 0, -30), g, 110, 60))
+    check("guard ไม่เห็นข้างหลัง", not L.seen(Vector3.new(0, 0, 30), g, 110, 60))
+    check("guard นอกระยะ", not L.seen(Vector3.new(0, 0, -80), g, 110, 60))
+    check("safeFrom ข้างหลังไกลพอ", L.safeFrom(Vector3.new(0, 0, 30), { g }, 110, 60, 12))
+    check("safeFrom ใกล้เกิน margin", not L.safeFrom(Vector3.new(0, 0, 8), { g }, 110, 60, 12))
+    local green, white = Color3.fromRGB(80, 200, 90), Color3.fromRGB(255, 255, 255)
+    check("cuff เข็มในโซน", L.cuffInZone({ { x = 100, w = 60, y = 0, h = 20, color = green }, { x = 120, w = 4, y = 0, h = 24, color = white } }) == true)
+    check("cuff เข็มนอกโซน", L.cuffInZone({ { x = 100, w = 60, y = 0, h = 20, color = green }, { x = 30, w = 4, y = 0, h = 24, color = white } }) == false)
+    check("cuff ไม่มีเกจ → nil", L.cuffInZone({}) == nil)
+
+    local V2 = treq("Automation/VehicleDriver")
+    check("fuelNeedPct", math.abs(V2.fuelNeedPct(2400, 40, 8) - 12.5) < 1e-9)
+    check("fuelNeedPct ไม่มีข้อมูล → 0", V2.fuelNeedPct(100, 0, 8) == 0)
+    check("pushSpeed ชะลอใกล้เป้า", V2.pushSpeed(45, 1000, 10) == 45 and V2.pushSpeed(45, 20, 10) < 45 and V2.pushSpeed(45, 0, 10) >= 8)
+    check("tankMinutes ค่าเริ่ม Motorbike", V2.tankMinutes("Motorbike") == 8)
+
+    local SB = treq("Managers/SpeedBoost")
+    local b = SB.boosted(Vector3.new(0, -3, 0), Vector3.new(1, 0, 0), 60, 1)
+    check("boost เดินหน้า", b and math.abs(b.X - 60) < 1e-9 and b.Y == -3)
+    local r = SB.boosted(Vector3.new(0, 0, 0), Vector3.new(1, 0, 0), 60, -1)
+    check("boost ถอยครึ่งความเร็ว", r and math.abs(r.X + 30) < 1e-9)
+    check("boost ปิด/ไม่กดคันเร่ง", SB.boosted(Vector3.new(), Vector3.new(1, 0, 0), 0, 1) == nil and SB.boosted(Vector3.new(), Vector3.new(1, 0, 0), 60, 0) == nil)
+
+    local Plot = treq("Automation/Plot")
+    check("plotName", Plot.plotName(3) == "Plot_03")
+    local w = Plot.toWorld(CFrame.new(10, 0, 20), Vector3.new(1, 2, 3))
+    check("Plot.toWorld (mock pivot ไม่หมุน)", w.X == 11 and w.Y == 2 and w.Z == 23)
+end
+
 report("units")

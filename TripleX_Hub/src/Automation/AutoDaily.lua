@@ -11,7 +11,7 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 local S = {
-    id = "daily", name = "Auto Daily (รางวัลรายวัน/กลุ่ม)", category = "core", order = 17,
+    id = "daily", name = "Auto Daily (รางวัลรายวัน/กลุ่ม)", category = "core", order = 2,
     locks = {}, interval = 300, cycleTimeout = 40, supportsPause = true,
     defaults = { claimLogin = true, claimGroup = true },
     status = "-",
