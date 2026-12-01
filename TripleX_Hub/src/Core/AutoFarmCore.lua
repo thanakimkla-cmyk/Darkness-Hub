@@ -37,7 +37,7 @@ Core.SYSTEM_FILES = {
 local GENERAL_DEFAULTS = {
     moveMode = "walk", tweenSpeed = 28, walkSpeed = 0, blinkStep = 8, blinkDelay = 0.12, jitter = 0.25, maxConcurrent = 2, dashboardRate = 1, resumeOnLoad = false,
     notifySound = true, notifyMinLevel = "Info", retryLimit = 3, backoff = 3,
-    driveMode = "push", driveSpeedBoat = 45, driveSpeedBike = 38, boostBoat = 0, boostBike = 0,
+    driveMode = "auto", driveSpeedBoat = 45, driveSpeedBike = 38, boostBoat = 0, boostBike = 0,
     notifyCats = { system = true, task = true, resource = true, harvest = true, fuel = true, switch = true, error = true, recovery = true },
 }
 
@@ -141,7 +141,9 @@ function Core:applyGeneral()
     local sm = self.config.data.smart or {}
     self.scheduler.maxActive = U.clamp(math.floor(tonumber(sm.maxActive) or 2), 1, 4)
     -- ยานพาหนะ: โหมดขับ (push = ตั้งความเร็วตรง · steer = บังคับตามเกม) + ความเร็ว + บูสต์ตอนขับเอง
-    Vehicle.mode = g.driveMode == "steer" and "steer" or "push"
+    -- "push" (v4.5) กระตุก/เลี้ยวไม่ได้ในเกมจริง → ค่าที่บันทึกไว้เป็น push ให้ใช้ auto แทน
+    local dm = { auto = true, seat = true, glide = true }
+    Vehicle.mode = dm[g.driveMode] and g.driveMode or (g.driveMode == "steer" and "seat" or "auto")
     Vehicle.speed.Boat = U.clamp(tonumber(g.driveSpeedBoat) or 45, 10, 150)
     Vehicle.speed.Motorbike = U.clamp(tonumber(g.driveSpeedBike) or 38, 10, 150)
     self.speedBoost.speed.Boat = U.clamp(tonumber(g.boostBoat) or 0, 0, 200)

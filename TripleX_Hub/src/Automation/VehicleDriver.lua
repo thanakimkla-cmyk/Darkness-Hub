@@ -84,7 +84,7 @@ local function release(api, seat)
 end
 
 -- v4.5: โหมด "push" — ขณะนั่งคนขับ client เป็นเจ้าของฟิสิกส์ยาน → ตั้งทิศ + ความเร็วของชิ้นหลักเองทุกเฟรม (ไม่พึ่งการเลี้ยวของเกมที่ยังไม่ยืนยัน)
-V.mode = "push"       -- "push" | "steer" (ตั้งจาก general.driveMode)
+V.mode = "auto"       -- "auto" (seat → glide) | "seat" | "glide" | "push" (เก่า) · ตั้งจาก general.driveMode
 V.speed = { Boat = 45, Motorbike = 38 }
 
 -- บริสุทธิ์: ความเร็วเป้าหมายตามระยะที่เหลือ (ชะลอเมื่อใกล้)
@@ -199,10 +199,171 @@ function V.fuelEnough(m, kind, dist, speed, margin)
     return true
 end
 
+-- ===== v4.5.3: ขับแบบ "ป้อนคันเร่ง/พวงมาลัยให้เกม" (seat) + สำรอง "เลื่อนยานนุ่ม ๆ" (glide) =====
+-- เรือของเกมคำนวณการเคลื่อนที่เอง (ReplicatedStorage.Ocean.BoatHandling: nextSpeed/nextYaw/nextCourse · Config.Boat HELM)
+-- → ตั้งความเร็วทับ (push) ทำให้เรือกระตุก/เลี้ยวไม่ได้/วิ่งตรงไปเรื่อย ๆ (ผู้ใช้ 2026-12-01 11:18)
+-- seat: ตั้ง VehicleSeat.ThrottleFloat/SteerFloat ทุกเฟรมหลังโมดูลควบคุมของ Roblox (BindToRenderStep หลัง Input) + VehicleControl("Throttle") เมื่อค่าเปลี่ยน (แบบที่ BoatController ส่ง)
+--       ไม่แตะ CFrame/ความเร็ว → เรือวิ่งด้วยฟิสิกส์ของเกม กล้องไม่หมุนเอง
+-- glide: ถ้า 4 วิแรกเรือไม่ขยับ (เกมไม่อ่านค่าจาก seat) → เลื่อนทั้งลำด้วย PivotTo ทีละเฟรม หันหัวค่อย ๆ
+-- opt.stopWhen(): คืน true = หยุดได้เลย (เช่น attr SeaZone ของผู้เล่น = โซนที่ต้องการ)
+
+V.input = { throttle = 0, steer = 0, seat = nil }
+local inputBound = false
+local function bindInput()
+    if inputBound then return end
+    inputBound = true
+    local RunService = game:GetService("RunService")
+    local function apply()
+        local st = V.input
+        local seat = st.seat
+        if not (seat and seat.Parent) then return end
+        pcall(function()
+            seat.ThrottleFloat = st.throttle
+            seat.SteerFloat = st.steer
+            seat.Throttle = st.throttle > 0.05 and 1 or (st.throttle < -0.05 and -1 or 0)
+            seat.Steer = st.steer > 0.05 and 1 or (st.steer < -0.05 and -1 or 0)
+        end)
+    end
+    local ok = pcall(function() RunService:BindToRenderStep("TripleX_VehicleInput", Enum.RenderPriority.Input.Value + 5, apply) end)
+    V.inputConn = RunService.Heartbeat:Connect(apply)
+    V.inputBoundRender = ok
+end
+local function setInput(api, seat, throttle, steer)
+    V.input.seat, V.input.throttle, V.input.steer = seat, throttle, steer
+    -- BoatController ส่ง Throttle เฉพาะตอนค่าเปลี่ยน (Spy 10:21) → ทำแบบเดียวกัน
+    local q = math.floor(throttle * 4 + 0.5) / 4
+    if q ~= V.input.sent then V.input.sent = q api.fire("VehicleControl", "Throttle", q) end
+end
+function V.stopInput(api)
+    V.input.throttle, V.input.steer = 0, 0
+    if V.input.sent ~= 0 then V.input.sent = 0 if api then api.fire("VehicleControl", "Throttle", 0) end end
+end
+
+-- บริสุทธิ์: มุม yaw ใหม่ที่หันเข้าหา want ไม่เกิน maxStep (เรเดียน)
+function V.turnToward(cur, want, maxStep)
+    local d = math.atan2(math.sin(want - cur), math.cos(want - cur))
+    if math.abs(d) <= maxStep then return want end
+    return cur + (d > 0 and maxStep or -maxStep)
+end
+
+function V.yawOf(look) return math.atan2(-look.X, -look.Z) end
+local yawOf = V.yawOf -- yaw ของ LookVector (0 = มอง -Z)
+
+-- บริสุทธิ์: ก้าวถัดไปของโหมด glide · คืน ตำแหน่งใหม่, yaw ใหม่
+function V.glideNext(pos, curYaw, goal, speed, dt, turnRate)
+    local flat = Vector3.new(goal.X - pos.X, 0, goal.Z - pos.Z)
+    if flat.Magnitude < 0.5 then return pos, curYaw end
+    local want = yawOf(flat.Unit)
+    local ny = V.turnToward(curYaw, want, (turnRate or 1.2) * dt)
+    local fwd = Vector3.new(-math.sin(ny), 0, -math.cos(ny))
+    local diff = math.abs(math.atan2(math.sin(want - ny), math.cos(want - ny)))
+    local slow = math.max(0.3, math.cos(math.min(math.pi / 2, diff)))
+    local step = math.min(flat.Magnitude, speed * slow * dt)
+    return pos + fwd * step, ny
+end
+
+local function glideStep(m, seat, goal, speed, dt, turnRate)
+    local okP, pivot = pcall(m.GetPivot, m)
+    if not okP then return false end
+    local pos = pivot.Position
+    local cur = yawOf(seat.CFrame.LookVector)
+    local npos, ny = V.glideNext(pos, cur, goal, speed, dt, turnRate)
+    if npos == pos then return true end
+    -- หมุนทั้งลำรอบแกน Y ตามที่หัวเรือ (seat) เปลี่ยน + เลื่อน
+    local rot = CFrame.Angles(0, ny - cur, 0)
+    local newPivot = CFrame.new(npos) * rot * (pivot - pivot.Position)
+    pcall(function()
+        m:PivotTo(newPivot)
+        local r = m.PrimaryPart or seat
+        r.AssemblyLinearVelocity = Vector3.zero
+        r.AssemblyAngularVelocity = Vector3.zero
+    end)
+    return true
+end
+
+function V.driveAuto(ctx, m, waypoints, token, opt)
+    local api = ctx.api
+    local seat = api.driverSeat(m)
+    if not seat then return false, "ไม่พบที่นั่งคนขับ" end
+    local arrive = opt.arrive or 12
+    local mode = opt.mode or V.mode
+    if mode == "steer" then mode = "seat" end
+    local useGlide = mode == "glide"
+    local maxSpeed = opt.speed or V.speed[opt.kind or "Boat"] or 40
+    bindInput()
+    api.fire("VehicleControl", "Brake", false)
+    -- รอเกม "arm" ค่าที่ป้อน (Config.VehicleSeats ARM_AFTER/ARM_SEE)
+    local since = V.mountedAt[seat]
+    if since and not useGlide then
+        local waitS = V.armWait()
+        local remain = waitS - (U.now() - since)
+        if remain > 0 then setInput(api, seat, 0, 0) U.sleep(remain, token) end
+    end
+    local t0, lastT = U.now(), U.now()
+    local startPos = seat.Position
+    local samples = {}
+    local function finish(ok, msg)
+        V.stopInput(api)
+        pcall(function() seat.ThrottleFloat = 0 seat.SteerFloat = 0 seat.Throttle = 0 seat.Steer = 0 end)
+        V.input.seat = nil
+        pcall(function()
+            local r = m.PrimaryPart or seat
+            if useGlide then r.AssemblyLinearVelocity = Vector3.zero end
+        end)
+        api.fire("VehicleControl", "Brake", true)
+        task.delay(0.6, function() api.fire("VehicleControl", "Brake", false) end)
+        return ok, msg
+    end
+    for i, goal in ipairs(waypoints) do
+        while true do
+            if token.cancelled then return finish(false, "cancelled") end
+            local h = api.hum()
+            if not h or h.SeatPart ~= seat then return finish(false, "ไม่ได้นั่งที่คนขับแล้ว") end
+            if opt.stopWhen and opt.stopWhen() then return finish(true, "ถึงโซนแล้ว") end
+            local pos = seat.Position
+            local dist = U.flatDist(pos, goal)
+            if dist <= arrive then break end
+            local now = U.now()
+            local dt = U.clamp(now - lastT, 1 / 120, 0.25)
+            lastT = now
+            if useGlide then
+                glideStep(m, seat, goal, maxSpeed, dt, opt.turnRate)
+                if opt.status then opt.status(("จุด %d/%d · เหลือ %.0f stud · โหมดเลื่อน"):format(i, #waypoints, dist)) end
+            else
+                local err = V.headingError(seat.CFrame.LookVector, pos, goal)
+                local steer, throttle = V.control(err, dist, arrive)
+                setInput(api, seat, throttle, steer)
+                if opt.status then opt.status(("จุด %d/%d · เหลือ %.0f stud · เลี้ยว %.2f"):format(i, #waypoints, dist, steer)) end
+                -- 4 วิแรกขยับไม่ถึง 4 stud = เกมไม่อ่านค่าจาก seat → เปลี่ยนเป็นเลื่อน (เฉพาะโหมด auto)
+                if mode == "auto" and now - t0 > 4 and (pos - startPos).Magnitude < 4 then
+                    V.stopInput(api)
+                    useGlide = true
+                    V.lastAutoFallback = U.now()
+                end
+            end
+            samples[#samples + 1] = { t = now, pos = pos }
+            if #samples > 400 then table.remove(samples, 1) end
+            local old
+            for k = #samples, 1, -1 do if now - samples[k].t >= (opt.stuckWindow or 8) then old = samples[k] break end end
+            if old and (pos - old.pos).Magnitude < (opt.stuckMove or 3) then
+                if opt.stuckOk and opt.stuckOk(pos) then return finish(true, "ชิดท่าแล้ว") end
+                return finish(false, "ติด: ยานไม่ขยับใน " .. (opt.stuckWindow or 8) .. " วิ (ชนสิ่งกีดขวาง/เกยตื้น?)")
+            end
+            if now - t0 > (opt.timeout or 240) then return finish(false, "timeout การขับ") end
+            local fuel = api.vehicleFuel(m)
+            if fuel and fuel <= 0.05 then return finish(false, "น้ำมันหมด") end
+            task.wait()
+        end
+    end
+    return finish(true, "ถึงจุดหมาย")
+end
+
 -- ขับไปตามจุด (Vector3 list) · status(text) เรียกทุกครั้งที่สถานะเปลี่ยน · คืน ok, msg
 function V.drive(ctx, m, waypoints, token, opt)
     opt = opt or {}
-    if (opt.mode or V.mode) == "push" then return V.drivePush(ctx, m, waypoints, token, opt) end
+    local mode = opt.mode or V.mode
+    if mode == "push" then return V.drivePush(ctx, m, waypoints, token, opt) end
+    if mode == "auto" or mode == "seat" or mode == "glide" or mode == "steer" then return V.driveAuto(ctx, m, waypoints, token, opt) end
     local api = ctx.api
     local seat = api.driverSeat(m)
     if not seat then return false, "ไม่พบที่นั่งคนขับ" end

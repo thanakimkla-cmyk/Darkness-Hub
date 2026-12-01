@@ -4,8 +4,16 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 140/140, boot+integration 60/60, orchard 17/17, flows 34/34, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 145/145, boot+integration 60/60, orchard 17/17, flows 38/38, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## v4.5.3 (2026-12-01) — ผู้ใช้ (คลิป 11:18 + รูป): ทะเลเปิดขับตรงไปจนสุดแมพ/น้ำมันหมด · เรือกระตุกเหมือนติดตลอด · จุดขายที่บันทึกใช้ไม่ได้เพราะแพสุ่มที่ใหม่
+- สาเหตุเรือกระตุก/เลี้ยวไม่ได้: เรือของเกมคำนวณการเคลื่อนที่เอง (ReplicatedStorage.Ocean.BoatHandling nextSpeed/nextYaw/nextCourse + Config.Boat HELM) → v4.5 ตั้ง AssemblyLinearVelocity/AngularVelocity ทับทุกเฟรม = ตีกัน
+- แก้ VehicleDriver.driveAuto (โหมด auto ค่าเริ่ม): ตั้ง VehicleSeat.ThrottleFloat/SteerFloat/Throttle/Steer ทุกเฟรม (BindToRenderStep หลัง Input + Heartbeat) + VehicleControl("Throttle") เมื่อค่าเปลี่ยน เหมือน BoatController · ถ้า 4 วิแรกขยับ < 4 stud → glide (PivotTo ทั้งลำทีละเฟรม หันหัวไม่เกิน 1.2 rad/วิ) · ค่า "push" ที่บันทึกไว้ถูกแปลงเป็น auto
+- ยังไม่ยืนยัน: BoatController อ่านค่าจาก VehicleSeat จริงไหม (ไม่มีโค้ดใน dump) → ถ้าไม่อ่าน ระบบจะสลับ glide เอง (ดูสถานะ "โหมดเลื่อน")
+- หยุดที่โซน: attr ผู้เล่น SeaZone (Config.ZoneNotice.ATTR · Player dump SeaZone="RaftHole") · OpenSea ขับออกหน้าแพ 320 stud แต่หยุดทันทีที่ SeaZone=OpenSea · โซนอื่นหยุดเมื่อ SeaZone = id โซน
+- ขาย: S.nearestBuyer (RoleNPCs.NPC_fish_buyer / #2) → ขับเรือไปจนเหลือ dockReach (30) หรือชนท่าในระยะ 70 → VehicleControl("Exit") ยืนบนเรือ → BoatCrate Lift → Auto Sell (tween ถ้าไกล/เดินไม่ถึง) · ลบปุ่ม/ตัวเลือกจุดจอดที่บันทึก
+- ข้อมูลใหม่จาก dump: Config.Boat.CRATE POUR_REACH=6, LIFT_RANGE=6, POUR_FACE_BIAS · LEVELS[2].MAX_SPEED=90
 
 ## v4.5.2 (2026-12-01) — ผู้ใช้: เปิดตกปลาแล้วยืนนิ่งทั้งบนบก/บนแพ (สถานะ "ยังไม่รู้ plotIndex (รอ StateChanged)")
 - สาเหตุ: เกมส่ง StateChanged เฉพาะตอนข้อมูลเปลี่ยน → เปิดสคริปต์ตอนอยู่ในเกมแล้ว api.state = nil → Plot.plotModel คืน nil ทุกรอบ

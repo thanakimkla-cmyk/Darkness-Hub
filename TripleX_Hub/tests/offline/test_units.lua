@@ -332,6 +332,19 @@ do
     check("fish: ถังจาก attr ผู้เล่นเมื่อยังไม่มี StateChanged", b.count == 7 and b.cap == 7)
     lp0:SetAttribute("BucketCount", nil) lp0:SetAttribute("BucketCap", nil)
 
+    check("fish inZone: OpenSea ตรงโซน · FarDeep ไม่ยอมรับ DeepSea · custom ไม่หยุดด้วยโซน",
+        Fish.inZone("OpenSea", "OpenSea") and not Fish.inZone("DeepSea", "FarDeep") and not Fish.inZone("OpenSea", "custom") and not Fish.inZone(nil, "OpenSea"))
+    check("turnToward หมุนทีละขั้นไม่เกิน maxStep และเลือกทางสั้น", math.abs(V.turnToward(0, 1, 0.2) - 0.2) < 1e-9 and math.abs(V.turnToward(3.0, -3.0, 0.1) - 3.1) < 1e-9 and V.turnToward(3.0, -3.0, 0.5) == -3.0 and V.turnToward(0, 0.1, 0.5) == 0.1)
+
+    do -- glide: เดินหน้าเข้าหาเป้าและหันหัวทีละน้อย
+        local pos, yaw = Vector3.new(0, 0, 0), 0 -- หันไป -Z
+        for _ = 1, 600 do pos, yaw = V.glideNext(pos, yaw, Vector3.new(100, 0, 0), 30, 1 / 30, 1.2) end
+        check("glide ถึงเป้าทางขวา (+X) หลังเลี้ยว", math.abs(pos.X - 100) < 1 and math.abs(pos.Z) < 40, tostring(pos))
+        local p1, y1 = V.glideNext(Vector3.new(0, 0, 0), 0, Vector3.new(0, 0, -100), 30, 1, 1.2)
+        check("glide ตรงหน้า: ไม่หมุน · ก้าว = ความเร็ว×dt", y1 == 0 and math.abs(p1.Z + 30) < 1e-6)
+        check("yawOf: มอง -Z = 0 · มอง +X = -pi/2", V.yawOf(Vector3.new(0, 0, -1)) == 0 and math.abs(V.yawOf(Vector3.new(1, 0, 0)) + math.pi / 2) < 1e-9)
+    end
+
     local RT = treq("Automation/AutoRubberTapping")
     local g1, g0, gm = RT.tapGap({}, 1), RT.tapGap({}, 0), RT.tapGap({}, 0.25)
     check("tapGap ช่วง 1–10", g1 == 1 and g0 == 10 and gm > 1 and gm < 10, ("%s %s %s"):format(g1, g0, gm))

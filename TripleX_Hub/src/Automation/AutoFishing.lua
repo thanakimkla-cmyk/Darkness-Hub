@@ -20,7 +20,7 @@ local S = {
     --       "custom" = เรือไปพิกัด seaX/seaZ · "here" = ตกตรงที่ยืน
     defaults = { spot = "raft", seaX = -916, seaZ = -1101, boatLevel = 1, raftPower = 0.05, raftStand = 3.5, seaArrive = 20, minFuelMargin = 15,
         power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true,
-        autoSell = true, dockX = 0, dockZ = 0, dockSet = false, maxCrates = 3, raftTween = true,
+        autoSell = true, dockReach = 30, maxCrates = 3, raftTween = true,
         cageMinTier = 0, cageCare = true, feedEvery = 185, buyFeed = true, feedBags = 1, sellGrown = true, minReady = 1 },
     status = "-",
 }
@@ -142,7 +142,7 @@ function S.standUp(ctx, token)
 end
 
 -- ขึ้นเรือขับไปจุดหมาย (ตรวจน้ำมันก่อน) · คืน ok, why
-function S.boatTo(ctx, token, boat, goal, cfg, label, arrive)
+function S.boatTo(ctx, token, boat, goal, cfg, label, arrive, stopWhen, stuckOk)
     local api = ctx.api
     local from = api.vehiclePos(boat) or api.pos()
     local okF, whyF = V.fuelEnough(boat, "Boat", U.flatDist(from, goal) + 80, V.speed.Boat, cfg.minFuelMargin)
@@ -156,16 +156,39 @@ function S.boatTo(ctx, token, boat, goal, cfg, label, arrive)
     local out = Plot.seaward(api, 90)
     if out and U.flatDist(from, out) < 120 and U.flatDist(from, goal) > 150 then wps = { out, goal } end
     return V.drive(ctx, boat, wps, token, { kind = "Boat", water = true, arrive = arrive or cfg.seaArrive or 20, timeout = 420,
-        status = function(t) S.status = label .. " · " .. t end })
+        stopWhen = stopWhen, stuckOk = stuckOk, status = function(t) S.status = label .. " · " .. t end })
 end
 
--- เรียกเรือที่ท่าแพ (ถ้ายังไม่มี) → ขับไปโซนที่เลือก → ลุกยืนบนเรือ · คืน ok, why
+-- โซนทะเลตอนนี้ของผู้เล่น (attr SeaZone ที่เกมตั้ง · Config.ZoneNotice.ATTR · Player dump: SeaZone="RaftHole")
+function S.zoneNow(api)
+    local lp = api.lp
+    local z = lp and lp:GetAttribute("SeaZone")
+    return type(z) == "string" and z or nil
+end
+
+-- บริสุทธิ์: ถึงโซนที่ต้องการแล้วไหม (FarDeep ไม่ยอมรับ DeepSea · custom ไม่มีโซน)
+function S.inZone(zone, spotId)
+    if not spotId or spotId == "custom" then return false end
+    return zone == spotId
+end
+
+-- จุดหมายเรือ: ทะเลเปิด = ออกจากหน้าแพตรง ๆ 320 stud (ใกล้สุด · เลยเขตแพ RaftHole d=160) แล้วหยุดทันทีที่ SeaZone = OpenSea
+function S.seaTarget(api, spot)
+    if spot.id == "OpenSea" then
+        local p = Plot.seaward(api, 320)
+        if p then return Vector3.new(p.X, 1, p.Z) end
+    end
+    return Vector3.new(spot.x, 1, spot.z)
+end
+
+-- เรียกเรือที่ท่าแพ (ถ้ายังไม่มี) → ขับไปโซนที่เลือก (หยุดเมื่อเกมบอกว่าเข้าโซนแล้ว) → ลุกยืนบนเรือ · คืน ok, why
 function S.goSea(ctx, token, cfg)
     local api = ctx.api
     local spot = S.seaSpot(cfg)
     if not spot then return false, "จุดตกปลาไม่รู้จัก: " .. tostring(cfg.spot) end
     local boat = api.myVehicle("Boat")
-    if nearPoint(api, spot.x, spot.z, (cfg.seaArrive or 20) + 25) and boat and U.flatDist(api.vehiclePos(boat) or api.pos(), api.pos()) < 20 then
+    local onBoat = boat and api.pos() and U.flatDist(api.vehiclePos(boat) or api.pos(), api.pos()) < 20
+    if onBoat and (S.inZone(S.zoneNow(api), spot.id) or (spot.id == "custom" and nearPoint(api, spot.x, spot.z, (cfg.seaArrive or 20) + 25))) then
         return S.standUp(ctx, token)
     end
     local need = math.max(tonumber(cfg.boatLevel) or 1, spot.level or 1)
@@ -192,7 +215,10 @@ function S.goSea(ctx, token, cfg)
         end
         boat = m
     end
-    local okD, msg = S.boatTo(ctx, token, boat, Vector3.new(spot.x, 1, spot.z), cfg, "ขับเรือไป" .. spot.name)
+    local target = S.seaTarget(api, spot)
+    local okD, msg = S.boatTo(ctx, token, boat, target, cfg, "ขับเรือไป" .. spot.name, nil, function()
+        return S.inZone(S.zoneNow(api), spot.id)
+    end)
     if not okD then return false, msg end
     -- ลงจากที่นั่งคนขับ ยืนบนเรือ (CastRules ไม่ให้ตกปลาตอนขับ)
     return S.standUp(ctx, token)
@@ -228,6 +254,9 @@ function S.pourBucket(ctx, token)
     if crate and U.flatDist(me, crate) < 25 then
         S.status = "เดินไปข้างลังเรือ"
         ctx.path:moveTo(crate + Vector3.new(0, 2, 0), token, { arrive = 3, timeout = 8, flat = true, mode = "walk" })
+        -- Config.Boat.CRATE: POUR_REACH = 6 · POUR_FACE_BIAS → หันหน้าเข้าหาลังก่อนเท
+        local root = api.hrp()
+        if root then pcall(function() root.CFrame = CFrame.lookAt(root.Position, Vector3.new(crate.X, root.Position.Y, crate.Z)) end) end
     end
     local r, w = api.invoke("FishBucket", 8, "Pour")
     if r and not r.ok and crate and U.flatDist(api.pos() or crate, crate) > 2 then
@@ -241,17 +270,7 @@ function S.pourBucket(ctx, token)
     return r, w
 end
 
--- ===== กลับไปจอดขาย (จุดจอดที่บันทึก) → ลุกยืนบนเรือ → ยกลัง → ขายที่แม่ค้า =====
-function S.recordDock(ctx)
-    local boat = ctx.api.myVehicle("Boat")
-    local p = boat and ctx.api.vehiclePos(boat)
-    if not p then return false, "ยังไม่มีเรือของเรา (จอดเรือใกล้แม่ค้าปลาก่อน)" end
-    ctx.cfgSet(S.id .. ".dockX", math.floor(p.X * 10) / 10)
-    ctx.cfgSet(S.id .. ".dockZ", math.floor(p.Z * 10) / 10)
-    ctx.cfgSet(S.id .. ".dockSet", true)
-    return true, ("บันทึกจุดจอดเรือขายปลา %.0f, %.0f"):format(p.X, p.Z)
-end
-
+-- ===== ยกลังเรือ (ต้องยืนบนเรือ ห่างลังไม่เกิน Config.Boat.CRATE.LIFT_RANGE = 6) =====
 function S.liftCrates(ctx, token, boat, maxCrates)
     local api = ctx.api
     local lifted, last = 0, nil
@@ -271,38 +290,56 @@ function S.liftCrates(ctx, token, boat, maxCrates)
     return lifted, last
 end
 
+-- แม่ค้าปลาที่ใกล้ที่สุด (RoleNPCs.NPC_fish_buyer / #2 · จุดเดียวกับร้านซื้อเบ็ด/อาหารปลา) · คืน part, ระยะ
+function S.nearestBuyer(api, from)
+    local best, bd
+    for _, pr in ipairs(Sell.buyerPrompts()) do
+        local part = pr.Parent
+        if part and part:IsA("BasePart") and from then
+            local d = U.flatDist(from, part.Position)
+            if not bd or d < bd then best, bd = part, d end
+        end
+    end
+    return best, bd
+end
+
+-- เดินไปหาแม่ค้าแล้วกดขาย (ไกล/ข้ามน้ำ → tween ก่อน) · คืนผลของ Auto Sell
+function S.sellAtBuyer(ctx, token, cfg)
+    local api = ctx.api
+    S.status = "ไปขายที่แม่ค้าปลา"
+    local buyer, bd = S.nearestBuyer(api, api.pos())
+    if buyer and bd > 60 and cfg.raftTween ~= false then
+        ctx.path:moveTo(buyer.Position, token, { arrive = 8, timeout = 300, flat = true, mode = "tween" })
+    end
+    local sres = Sell.cycle(ctx, token)
+    if sres.ok == false and tostring(sres.msg):find("ไปหาแม่ค้าไม่ได้", 1, true) and buyer and cfg.raftTween ~= false then
+        ctx.path:moveTo(buyer.Position, token, { arrive = 6, timeout = 120, flat = true, mode = "tween" })
+        sres = Sell.cycle(ctx, token)
+    end
+    return sres
+end
+
+-- ขาย: ทะเล → ขับเรือไปแพแม่ค้าปลาที่ใกล้ที่สุด → ชิดท่า → ลุกยืนบนเรือ → ยกลัง → ขึ้นไปขาย · แพ/บก → ไปขายที่แม่ค้าเลย
+-- (ไม่ใช้จุดจอดที่บันทึกแล้ว: แพของเราสุ่มที่ใหม่ทุกครั้งที่เข้าเกม · แม่ค้าอยู่ที่เดิม)
 function S.sellRun(ctx, token, cfg, atSea)
     local api = ctx.api
     if atSea then
-        if not cfg.dockSet then
-            return { ok = false, msg = "ลัง+ถังเต็มแล้ว แต่ยังไม่ได้บันทึกจุดจอดเรือขาย (จอดเรือใกล้แม่ค้าปลาแล้วกดปุ่ม \"บันทึกจุดจอด\")", wait = 15 }
-        end
         local boat = api.myVehicle("Boat")
         if not boat then return { ok = false, msg = "ไม่มีเรือ (ลังอยู่บนเรือ)", wait = 5 } end
-        local okD, whyD = S.boatTo(ctx, token, boat, Vector3.new(cfg.dockX, 1, cfg.dockZ), cfg, "กลับไปจอดขาย", 8)
-        if not okD then return { ok = false, msg = "กลับท่าไม่ได้: " .. tostring(whyD) } end
+        local buyer = S.nearestBuyer(api, api.vehiclePos(boat) or api.pos())
+        if not buyer then return { ok = false, msg = "ไม่พบแม่ค้าปลา (RoleNPCs.NPC_fish_buyer)", wait = 10 } end
+        local bp = buyer.Position
+        local okD, whyD = S.boatTo(ctx, token, boat, Vector3.new(bp.X, 1, bp.Z), cfg, "กลับไปขายที่แม่ค้าปลา", tonumber(cfg.dockReach) or 30, nil,
+            function(p) return U.flatDist(p, bp) <= 70 end) -- เรือติดท่า/ตอม่อใกล้แม่ค้า = ถึงแล้ว
+        if not okD then return { ok = false, msg = "กลับไปท่าแม่ค้าไม่ได้: " .. tostring(whyD) } end
         S.standUp(ctx, token)
-        S.status = "ยกลังปลา (ยืนบนเรือ)"
         if (tonumber(boat:GetAttribute("CrateFish")) or 1) > 0 then
+            S.status = "ยกลังปลา (ยืนบนเรือ)"
             local lifted, last = S.liftCrates(ctx, token, boat, cfg.maxCrates)
             if lifted == 0 then return { ok = false, msg = "ยกลังไม่สำเร็จ: " .. tostring(last), wait = 3 } end
         end
     end
-    S.status = "ไปขายที่แม่ค้าปลา"
-    -- แม่ค้าอยู่ไกล/ข้ามน้ำ (เช่น ตกที่แพ) → tween ไปใกล้แม่ค้าก่อน แล้วให้ Auto Sell เดินเข้าไปกดขาย
-    local me = api.pos()
-    if me and cfg.raftTween ~= false then
-        local best, bd
-        for _, pr in ipairs(Sell.buyerPrompts()) do
-            local part = pr.Parent
-            if part and part:IsA("BasePart") then
-                local d = U.flatDist(me, part.Position)
-                if not bd or d < bd then best, bd = part, d end
-            end
-        end
-        if best and bd > 60 then ctx.path:moveTo(best.Position, token, { arrive = 8, timeout = 300, flat = true, mode = "tween" }) end
-    end
-    local sres = Sell.cycle(ctx, token)
+    local sres = S.sellAtBuyer(ctx, token, cfg)
     return { ok = sres.ok ~= false, msg = "รอบขาย · " .. tostring(sres.msg), sold = sres.sold, money = sres.money, wait = 1 }
 end
 
@@ -373,7 +410,7 @@ function S.keepRun(ctx, token, cfg, atSea, boat)
     end
     local crateFish = boat and tonumber(boat:GetAttribute("CrateFish")) or 0
     if cfg.autoSell and (sellable > 0 or crateFish > 0) then
-        local r = S.sellRun(ctx, token, cfg, atSea and crateFish > 0 and cfg.dockSet)
+        local r = S.sellRun(ctx, token, cfg, atSea and crateFish > 0)
         if not r.ok then return r end
     end
     S.status = "นำปลาระดับที่เลือกไปเทลงกระชังที่แพ"

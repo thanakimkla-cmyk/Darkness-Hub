@@ -153,12 +153,9 @@ local function systemControls(sec, sys, base)
         end
     elseif id == "fishing" then
         K:dropdown(sec, "จุดตกปลา", base .. "spot", { "raft", "OpenSea", "DeepSea", "FarDeep", "RockIsland", "Mangrove", "Illegal", "custom", "here" },
-            "raft = รูบนแพเรา (อยู่ไกล/กลางน้ำจะ tween ไป) · OpenSea = ทะเลเปิด · DeepSea = ทะเลลึก (เรือ Lv2) · FarDeep = ทะเลลึกไกล (เรือ Lv3) · RockIsland = เกาะหิน · Mangrove = ป่าชายเลน · Illegal = เขตห้ามจับ (ตำรวจ) · custom = พิกัด X/Z ด้านล่าง · here = ตกตรงที่ยืน · โซนทะเล: เรียกเรือที่แพ → ขับไป → ลุกยืนตก")
-        K:toggle(sec, "ขายอัตโนมัติ", base .. "autoSell", "ทะเล: ลังเรือเต็ม + ถังเต็ม → ขับกลับจุดจอด → ลุกยืนบนเรือ → ยกลัง → ขายที่แม่ค้า → ออกไปตกต่อ · แพ: ถังเต็ม → ไปขายที่แม่ค้า")
-        sec:Button({ Name = "บันทึกจุดจอดเรือขาย = ตำแหน่งเรือตอนนี้", Description = "จอดเรือข้างแพแม่ค้าปลาแล้วกดครั้งเดียว", Callback = function()
-            local ok, msg = sys.recordDock(core.ctx)
-            core.notify(ok and "Success" or "Error", sys.name, tostring(msg))
-        end })
+            "raft = รูบนแพเรา (อยู่ไกล/กลางน้ำจะ tween ไป) · OpenSea = ทะเลเปิด (ขับออกจากหน้าแพ หยุดทันทีที่เกมแจ้งว่าเข้าทะเลเปิด) · DeepSea = ทะเลลึก (เรือ Lv2) · FarDeep = ทะเลลึกไกล (เรือ Lv3) · RockIsland = เกาะหิน · Mangrove = ป่าชายเลน · Illegal = เขตห้ามจับ (ตำรวจ) · custom = พิกัด X/Z ด้านล่าง · here = ตกตรงที่ยืน · โซนทะเล: เรียกเรือที่แพ → ขับไป → ลุกยืนตก")
+        K:toggle(sec, "ขายอัตโนมัติ", base .. "autoSell", "ทะเล: ลังเรือเต็ม + ถังเต็ม → ขับเรือไปแม่ค้าปลาที่ใกล้ที่สุด (ที่เดียวกับร้านเบ็ด/อาหาร) → ลุกยืนบนเรือ → ยกลัง → ขึ้นไปขาย → กลับไปตกต่อ · แพ: ถังเต็ม → ไปขายที่แม่ค้า · ไม่ต้องบันทึกจุดจอดแล้ว (แพสุ่มที่ใหม่ทุกครั้งที่เข้าเกม)")
+        K:slider(sec, "ระยะชิดท่าแม่ค้าก่อนลุก (stud)", base .. "dockReach", 15, 60, 1, "ขับเรือเข้าหาแม่ค้าปลาที่ใกล้ที่สุด (ที่เดียวกับร้านเบ็ด/อาหาร) จนเหลือระยะนี้ หรือเรือชนท่าแล้ว")
         K:slider(sec, "ยกลังสูงสุดต่อรอบ", base .. "maxCrates", 1, 3, 1, "เรือ Lv2 มี BoatCrate2 · Lv3 มีถึง BoatCrate3")
         K:slider(sec, "เก็บปลาใส่กระชังตั้งแต่ระดับ (0 = ปิด)", base .. "cageMinTier", 0, 5, 1,
             "1 Common · 2 Uncommon · 3 Rare · 4 Epic · 5 Legendary (อ่านจาก Config.Fish ของเกม) · ปลาระดับนี้ขึ้นไปไม่ขาย → ถังเต็มขายตัวอื่นก่อน → กลับแพเทลงกระชัง · กระชังเต็ม/เทไม่ได้ = ขายทุกระดับ 10 นาที")
@@ -715,8 +712,8 @@ K:slider(sG, "อัปเดตแดชบอร์ด (ครั้ง/วิ
 K:slider(sG, "สุ่มช่วงรอ ±% (จังหวะไม่สม่ำเสมอ)", "general.jitter", 0, 0.6, 0.05, "สุ่มเวลารอระหว่างรอบงาน · Config.RubberJob.GUARD.BOT ดูความสม่ำเสมอของจังหวะ (SAME_SD 0.05)")
 K:toggle(sG, "เปิดระบบเดิมต่ออัตโนมัติเมื่อรันใหม่", "general.resumeOnLoad", "ตรวจว่าเป็นเกมเดียวกันก่อนเปิดต่อ")
 local sV = tSet:Section({ Name = "รถ / เรือ", Side = "Left", Icon = "gamepad" })
-K:dropdown(sV, "วิธีขับอัตโนมัติ", "general.driveMode", { "push", "steer" }, "push = ตั้งทิศ+ความเร็วตรง (เสถียรกว่า) · steer = บังคับคันเร่ง/เลี้ยวแบบเกม")
-K:slider(sV, "ความเร็วขับเรืออัตโนมัติ (stud/วิ)", "general.driveSpeedBoat", 10, 150, 1)
+K:dropdown(sV, "วิธีขับอัตโนมัติ", "general.driveMode", { "auto", "seat", "glide" }, "auto = ป้อนคันเร่ง/พวงมาลัยให้เกม (ลื่นเหมือนคนขับ · กล้องไม่หมุน) ถ้า 4 วิไม่ขยับจะเปลี่ยนเป็นเลื่อนเอง · seat = ป้อนค่าอย่างเดียว · glide = เลื่อนทั้งลำนุ่ม ๆ")
+K:slider(sV, "ความเร็วขับเรืออัตโนมัติ (stud/วิ · โหมด glide)", "general.driveSpeedBoat", 10, 150, 1)
 K:slider(sV, "ความเร็วขับรถอัตโนมัติ (stud/วิ)", "general.driveSpeedBike", 10, 150, 1)
 K:slider(sV, "บูสต์ความเร็วเรือตอนขับเอง (0 = ปิด)", "general.boostBoat", 0, 200, 1, "ตั้งความเร็วเป้าหมายตอนกดคันเร่ง · เฉพาะเรือของเรา")
 K:slider(sV, "บูสต์ความเร็วรถตอนขับเอง (0 = ปิด)", "general.boostBike", 0, 200, 1, "เร็วเกินไป server อาจดึงกลับ/ตรวจจับ ใช้ค่าพอดี")

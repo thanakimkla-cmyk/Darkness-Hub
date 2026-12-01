@@ -217,16 +217,23 @@ local bh = part("HumanoidRootPart", Vector3.new(0, 5, -25), buyer)
 local sp = Instance.new("ProximityPrompt") sp.Name = "ShopPrompt" sp.MaxActivationDistance = 9 sp.Parent = bh
 local hum = lp.Character:FindFirstChildOfClass("Humanoid")
 local seaLog, firedSeen = {}, 0
+function U_flat(a, b) return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2) end
 -- ฟิสิกส์จำลอง: เรือเคลื่อนตามความเร็วที่สคริปต์ตั้ง · คนนั่งเคลื่อนตามที่นั่ง · VehicleControl("Exit") = ลุก
 __heartbeat:Connect(function(dt)
-    local v = broot.AssemblyLinearVelocity
-    local w = broot.AssemblyAngularVelocity
+    -- เรือจำลองแบบเกม: อ่านคันเร่ง/พวงมาลัยจาก VehicleSeat (SteerFloat บวก = เลี้ยวขวา) · ตั้ง CFrame เอง (ทับความเร็วที่ใครตั้ง)
+    local thr = tonumber(seat.ThrottleFloat) or 0
+    local str = tonumber(seat.SteerFloat) or 0
     local look = broot.CFrame.LookVector
-    if typeof(w) == "Vector3" and w.Y ~= 0 then
-        local a = w.Y * dt -- หมุนรอบ +Y: look' = (x cos a + z sin a, 0, -x sin a + z cos a)
-        look = Vector3.new(look.X * math.cos(a) + look.Z * math.sin(a), 0, -look.X * math.sin(a) + look.Z * math.cos(a))
+    if hum.SeatPart == seat and (thr ~= 0 or str ~= 0) then seaLog.drove = true end
+    local a = -str * 1.3 * dt * (math.abs(thr) > 0.05 and 1 or 0.3) -- เลี้ยวขวา = หมุนรอบ -Y
+    look = Vector3.new(look.X * math.cos(a) + look.Z * math.sin(a), 0, -look.X * math.sin(a) + look.Z * math.cos(a))
+    local v = look * (30 * thr)
+    if seat.Parent then
+        local pz = broot.Position
+        WS:FindFirstChildOfClass("Folder") -- no-op
+        lp:SetAttribute("SeaZone", U_flat(pz, Vector3.new(500, 0, 0)) > 200 and "OpenSea" or "RaftHole")
     end
-    if typeof(v) == "Vector3" and (v.Magnitude > 0 or (typeof(w) == "Vector3" and w.Y ~= 0)) then
+    if thr ~= 0 or a ~= 0 then
         for _, p in ipairs({ broot, seat, fc }) do
             local np = p.Position + Vector3.new(v.X, 0, v.Z) * dt
             p.CFrame = CFrame.lookAt(np, np + look)
@@ -245,7 +252,7 @@ __invokeHandlers.BoatCrate = function(op, i)
     if op ~= "Lift" then return { ok = false, key = "?" } end
     if hum.SeatPart ~= nil then bad[#bad + 1] = "ยกลังตอนยังนั่งคนขับ" return { ok = false, key = "SEATED" } end
     if not near(root().Position, fc.Position, 6) then return { ok = false, key = "TOO_FAR" } end
-    if (broot.Position - Vector3.new(0, 1, -60)).Magnitude > 15 then bad[#bad + 1] = "ยกลังไม่ใช่ที่จุดจอด" end
+    if U_flat(broot.Position, bh.Position) > 45 then bad[#bad + 1] = "ยกลังไกลแม่ค้า " .. tostring(broot.Position) end
     if i ~= 1 then return { ok = false, key = "NO_CRATE" } end
     seaLog[#seaLog + 1] = "lift"
     boat:SetAttribute("CrateFish", 0)
@@ -267,16 +274,14 @@ RS.Remotes.StateChanged.OnClientEvent:Fire({ plotIndex = 1, money = 100, bucket 
 __run(1)
 core.config:set("systems.fishing.spot", "OpenSea")
 core.config:set("systems.fishing.autoSell", true)
-core.config:set("systems.fishing.dockSet", true)
-core.config:set("systems.fishing.dockX", 0)
-core.config:set("systems.fishing.dockZ", -60)
 core.config:set("systems.sell.talkToBuyer", true)
 check("fishing start", core:startSystem("fishing"))
 __run(40)
 runAsync(function() core:stopSystem("fishing") end)
 check("sea: ขึ้นเรือ → ลุก → ยกลัง → ขาย ตามลำดับ", table.concat(seaLog, ","):find("mount,exit,lift", 1, true) ~= nil and seaLog[#seaLog] == "sell",
     table.concat(seaLog, ",") .. " · " .. tostring(core.modules:get("fishing").status))
-check("sea: เรือกลับถึงจุดจอดที่บันทึก", (broot.Position - Vector3.new(0, 1, -60)).Magnitude < 15, tostring(broot.Position))
+check("sea: ขับเรือไปชิดแม่ค้าปลาที่ใกล้ที่สุด (ไม่ใช้จุดบันทึก)", U_flat(broot.Position, bh.Position) <= 45, tostring(broot.Position))
+check("sea: ขับผ่านคันเร่ง/พวงมาลัยของที่นั่ง (ไม่ตั้งความเร็วทับ)", seaLog.drove == true)
 check("sea: ขายทั้งถังและลัง", soldIds and table.find(soldIds, "F21") and table.find(soldIds, "F15"), soldIds and table.concat(soldIds, ","))
 check("sea: server ไม่ปฏิเสธ", #bad == 0, bad[1])
 
@@ -330,6 +335,28 @@ check("keep: ขายเฉพาะปลาระดับต่ำ (ไม�
 local errs = {}
 for _, e in ipairs(core.stats.errors) do if e.id == "fishing" then errs[#errs + 1] = tostring(e.msg) end end
 check("keep: แล้วเทตัวที่เก็บลงกระชังที่แพ", keepLog[1] == "sell" and keepLog[2] == "pour:1", table.concat(keepLog, ",") .. " · " .. fst .. " · pos " .. tostring(root().Position) .. " · err: " .. table.concat(errs, " | "))
+
+-- ===== 7) ทะเลเปิด: ออกจากหน้าแพ แล้วหยุดทันทีที่เกมตั้ง SeaZone = "OpenSea" (ไม่ขับยาวไปจนสุดแมพ) =====
+core.config:set("systems.fishing.cageMinTier", 0)
+core.config:set("systems.fishing.spot", "OpenSea")
+for _, p in ipairs({ broot, seat }) do p.CFrame = CFrame.lookAt(Vector3.new(560, p.Position.Y, 0), Vector3.new(600, p.Position.Y, 0)) end
+fc.CFrame = CFrame.new(563, 2, 0)
+hum.SeatPart = nil
+root().CFrame = CFrame.new(560, 4, 2)
+lp:SetAttribute("SeaZone", "RaftHole")
+RS.Remotes.StateChanged.OnClientEvent:Fire({ plotIndex = 1, money = 100, bucket = {}, bucketCap = 7, cages = {}, load = {}, loadCap = 40 })
+seaLog = {}
+check("fishing(OpenSea) start", core:startSystem("fishing"))
+local stopAt
+for _ = 1, 60 do
+    __run(0.5)
+    if lp:GetAttribute("SeaZone") == "OpenSea" and table.find(seaLog, "exit") then stopAt = broot.Position break end
+end
+__run(2)
+runAsync(function() core:stopSystem("fishing") end)
+local outDist = U_flat(broot.Position, Vector3.new(500, 0, 0))
+check("open sea: หยุดเรือหลังเข้าโซน (ไม่เลยไปไกล)", stopAt ~= nil and outDist > 200 and outDist < 260, ("ห่างแพ %.0f · %s · %s"):format(outDist, table.concat(seaLog, ","), tostring(core.modules:get("fishing").status)))
+check("open sea: ลุกยืนบนเรือหลังหยุด", hum.SeatPart == nil and table.find(seaLog, "exit") ~= nil)
 
 runAsync(function() __genv.__TripleXHubUltimate() end)
 report("flows (rubber quit/rejoin · palm+hide · cage feed · raft · sea sell)")
