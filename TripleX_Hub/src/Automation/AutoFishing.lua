@@ -1,20 +1,20 @@
 -- Automation/AutoFishing: โยน → รอปลากิน → ตีเบ็ด → สู้ปลา → ยืนยันผล
 -- ยืนยันจาก Spy: FishCharge(true) · CastLine(power, flatDir) · FishingEvent Bite{castId,window} · HookFish(castId) · MinigameResult(...)
--- ส่วนสู้ปลา (MinigameResult) ต้องมี FightSolver ที่สร้าง input ตามกติกาของ server — ยังไม่มี (GameData.MISSING.FishFightSolver)
--- ระบบจึงเริ่มไม่ได้จนกว่าจะใส่ solver · ปุ่ม "ทดสอบโยนเบ็ด" ใช้ตรวจขั้นโยน/ปลากินได้โดยไม่ตีเบ็ด
+-- สู้ปลา: Automation/ReelSolver (จำลองด้วย ReelSim ของเกม + replay ตรวจก่อนส่ง) · ยังไม่ยืนยันกับ server จริง
 local req = ...
 local U = req("Core/Util")
 local D = req("Core/GameData")
 local C = req("Automation/Common")
+local Reel = req("Automation/ReelSolver")
 
 local S = {
     id = "fishing", name = "Auto Fishing (ตกปลา)", category = "sea", order = 2,
     locks = { "character", "rod" }, interval = 0.6, cycleTimeout = 120, supportsPause = true,
-    defaults = { power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0 },
+    defaults = { power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true },
     status = "-",
 }
 
-S.solver = nil -- function(ctx, castId, params, token) -> success:boolean, inputs:{number}, frames:number
+S.solver = Reel.makeSolver() -- function(ctx, castId, params, token) -> success:boolean, inputs:{number}, frames:number
 
 function S.setSolver(fn) S.solver = fn end
 
@@ -58,9 +58,9 @@ function S.available(ctx)
         local ok, why = ctx.api.resolve(n)
         if not ok then return false, why end
     end
-    if type(S.solver) ~= "function" then
-        return false, "ยังไม่มี FightSolver: " .. D.MISSING.FishFightSolver.need
-    end
+    if type(S.solver) ~= "function" then return false, "ไม่มี FightSolver" end
+    local R, why = Reel.loadSim()
+    if not R then return false, why end
     return true
 end
 
@@ -83,7 +83,10 @@ function S.cycle(ctx, token)
     end
     local c, why = S.castOnce(ctx, token, cfg)
     if not c then return { ok = false, msg = why } end
-    if c.kind ~= "Bite" then return { ok = true, msg = "ไม่มีปลากิน (" .. c.kind .. ")", wait = 0.5 } end
+    if c.kind ~= "Bite" then
+        if c.kind == "timeout" and cfg.cancelOnTimeout then api.invoke("CancelCast", 5) end
+        return { ok = true, msg = "ไม่มีปลากิน (" .. c.kind .. ")", wait = 0.5 }
+    end
     local hook, whyH = api.invoke("HookFish", 5, c.castId)
     if not hook then return { ok = false, msg = "HookFish: " .. tostring(whyH) } end
     if not hook.ok then return { ok = true, msg = "ตีเบ็ดไม่ทัน: " .. tostring(hook.key), wait = 0.5 } end
@@ -98,7 +101,7 @@ function S.cycle(ctx, token)
         local f = res.args and res.args.fish or {}
         return { ok = true, msg = ("ได้ %s %.2f kg (%s)"):format(tostring(f.species), tonumber(f.weightKg) or 0, tostring(f.mutation)), gained = { fish = 1 }, wait = 0.6 }
     end
-    return { ok = true, msg = "ปลาหลุด: " .. tostring(res.key), wait = 0.6 }
+    return { ok = true, msg = "ปลาหลุด: " .. tostring(res.key) .. " · " .. tostring(Reel.lastInfo), wait = 0.6 }
 end
 
 -- ปุ่มทดสอบ: โยน 1 ครั้ง รอปลากิน แล้วไม่ตีเบ็ด (ปลาหลุดเองตามเวลา) · ใช้ยืนยันเส้นทางโยน/Bite บน build ปัจจุบัน

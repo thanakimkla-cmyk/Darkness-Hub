@@ -15,12 +15,14 @@ OUT = ROOT / "dist" / "TripleX_Hub_Ultimate.lua"
 
 def main() -> int:
     files = sorted(p for p in SRC.rglob("*.lua"))
+    notes_path = SRC / "BUILD_NOTES.txt"
+    NOTES = [l for l in notes_path.read_text(encoding="utf-8").split("\n") if l.startswith("--")] if notes_path.exists() else [
+        "-- TripleX Hub Ultimate · single-file build · สร้างโดย tools/build.py จาก src/"]
     if not files:
         print("no sources")
         return 1
     parts = [
-        "-- TripleX Hub Ultimate · คนใต้เนทีฟ (PlaceId 129481103505596 · PlaceVersion ที่ใช้ทำ 1653) · single-file build",
-        "-- สร้างโดย tools/build.py จาก src/ · แก้ที่ src/ แล้ว build ใหม่ · UI = MacUI ที่แยกจาก original/Dump1_original.lua",
+        *NOTES,
         "local __MODS, __CACHE, __LOADING = {}, {}, {}",
         "local function __req(name)",
         "    local c = __CACHE[name]",

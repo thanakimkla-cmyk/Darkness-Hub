@@ -26,7 +26,8 @@ Core.SYSTEM_FILES = {
     "Automation/AutoBoatTravel", "Automation/AutoFishing", "Automation/FishCage", "Automation/AutoFishFeeding",
     "Automation/AutoDurianPlanting", "Automation/AutoDurianHarvest", "Automation/AutoRubberTapping", "Automation/AutoLatexCollection",
     "Automation/AutoHarvest", "Automation/AutoCrabTrap", "Automation/AutoVehicleRoute", "Automation/AutoBoatNavigation",
-    "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor",
+    "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor", "Automation/AutoGarden", "Automation/AutoBasket",
+    "Automation/AutoCoconutClimb", "Automation/AutoDurianClimb", "Automation/AutoBuy", "Automation/AutoDaily", "Automation/AutoSackCatch",
 }
 
 local GENERAL_DEFAULTS = {
@@ -54,9 +55,12 @@ end
 
 Core.PRESETS = {
     Fishing = enableOnly({ "fishing", "cage", "feed", "sell", "refuel", "resources" }),
-    Farming = enableOnly({ "planting", "durian", "harvest", "resources" }),
-    Harvest = enableOnly({ "harvest", "durian", "latex", "resources" }),
-    Rubber = enableOnly({ "rubber_tap", "latex", "resources" }),
+    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "resources" }),
+    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "latex", "resources" }),
+    -- งานกรีดยาง (Job) กับเคาะถ้วยสวน (latex) เปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
+    Rubber = enableOnly({ "rubber_tap", "resources" }),
+    ["Orchard Rubber Cups"] = enableOnly({ "latex", "basket", "resources" }),
+    Garden = enableOnly({ "garden", "resources" }),
     ["Crab Trap"] = enableOnly({ "crab", "sell", "resources" }),
     ["Resource Collection"] = enableOnly({ "latex", "harvest", "crab", "sell", "resources" }),
     Custom = function(t) return t end,

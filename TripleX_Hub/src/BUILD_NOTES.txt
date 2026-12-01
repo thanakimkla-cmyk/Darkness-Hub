@@ -1,0 +1,12 @@
+-- TripleX Hub Ultimate · คนใต้เนทีฟ (PlaceId 129481103505596 · PlaceVersion ที่ใช้ทำ 1653) · single-file build
+-- v4.4.2: กรีดยางมินิเกม (TapStart → รอ → TapFinish("A|B[:how]") ตาม RubberJobClient/TapMini ใน dump 08:04) · กระสอบ: ถือ Tool Sack ให้ (HarvestTool==TOOL_ID ตาม SackRig.owns) · ปลูกทุเรียน: dump ยืนยันว่าไม่มีโค้ดปลูกทุเรียนฝั่ง client (ระบบยังปิด) · ยังไม่เคยรันในเกม
+-- v4.4.1: แก้ปุ่ม "ดัมพ์ตามชุดที่เลือก" (และดัมพ์ชื่อที่พิมพ์) ค้างทั้งเกม + ไม่ได้ไฟล์ · เขียนไฟล์ทุกหลังจบแต่ละชื่อ · decompile รันในเธรดแยกพร้อม timeout · grep กรองด้วย bytecode ก่อนถอดโค้ด · สแกนชื่อรอบเดียว · ยังไม่เคยรันในเกม
+-- v4.4: แก้กรีดยางตาม dump 2026-12-01 07:34 · Auto Latex Collection (เคาะถ้วยสวน: ถือ Rubber Can/เช็ก Job/เวลาจาก Config.Orchard) · Auto Rubber Tapping (งานกรีดยาง: TapStart→ถือ→TapFinish) · ใหม่ Auto Sack Catch (SackCatch) · พรีเซ็ต dump ใหม่ 3 ชุด · ยังไม่เคยรันในเกม
+-- v4.3: + Auto Durian Climb (ปีน→สอย→ปา ตามซอร์ส DurianClimb ใน dump 2026-12-01) · Auto Coconut Climb ใช้เรขาคณิตต้นจริง (CoconutTrunk) + เรียนรู้ทิศหมุน · ยังไม่เคยรันในเกม
+-- v4.2: แก้ดั้มเดียวครบค้างทั้งไคลเอนต์ (ถอดโค้ดทีละตัวมี yield+ตัวจับเวลา · เดินต้นไม้แบบแบ่งช่วง · timeout ให้ require/InvokeServer · รอยเท้า dump_progress.txt) · + Auto Buy (ShopCatalog/ShopBuy fish_market) · + Auto Daily (DailyAction) · อ่านจากล็อก Spy 2026-12-01 06:29 PlaceVersion 1653 · ยังไม่ได้รันในเกม
+-- v4.1: แก้ "ดั้มเดียวครบ" ค้าง (Tools/DumpSpy): แคชซอร์สร่วม A+B · yield ตามเวลา · พาธที่ไม่เจอไม่สแกนทั้งเกม · สแกนชื่อรอบเดียว · ข้ามสคริปต์ bytecode ใหญ่ · บันทึกชั่วคราวหลังแต่ละส่วน · ปุ่ม "หยุดดั้ม" (ยังไม่เคยรันในเกม)
+-- v4: + DumpSpy ค้นตัวเรียก remote ทั้งเกม (term "grep:ชื่อ") + ยืนใกล้ร้านชั่วคราวอ่านสินค้าเมื่อ TOO_FAR + พรีเซ็ตใหม่ · VehicleDriver รอ VehicleSeatInput.arm ก่อนเลี้ยว · ระบบใหม่ Automation/AutoCoconutClimb (ทดลอง · ยังไม่เคยรันในเกม)
+-- v3: + ปุ่ม "ดั้มเดียวครบ" (Tools/DumpSpy.sweep: ซอร์สที่ขาด + ค้นตัวเรียก remote ทั้งเกม + สำรวจ prompt สวน + attribute) · พรีเซ็ตอัปเดตตามที่ยังขาด
+-- v2: + ReelSolver (สู้ปลา) · กรีดยาง StartCut/FinishCut · AutoGarden · AutoBasket · remote verified="source" (อ่านจากซอร์ส dump 2026-12-01)
+-- + Tools/DumpSpy (Spy remote + Dump/Decompile ตามชื่อ · แท็บ "Dump & Spy") เพิ่มบนไฟล์ build นี้โดยตรง ต้องคัดลอกเข้า src/ ถ้าจะ build ใหม่
+-- สร้างโดย tools/build.py จาก src/ · แก้ที่ src/ แล้ว build ใหม่ · UI = MacUI ที่แยกจาก original/Dump1_original.lua

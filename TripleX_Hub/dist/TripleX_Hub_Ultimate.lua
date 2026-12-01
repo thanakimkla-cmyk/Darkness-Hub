@@ -1,4 +1,14 @@
 -- TripleX Hub Ultimate · คนใต้เนทีฟ (PlaceId 129481103505596 · PlaceVersion ที่ใช้ทำ 1653) · single-file build
+-- v4.4.2: กรีดยางมินิเกม (TapStart → รอ → TapFinish("A|B[:how]") ตาม RubberJobClient/TapMini ใน dump 08:04) · กระสอบ: ถือ Tool Sack ให้ (HarvestTool==TOOL_ID ตาม SackRig.owns) · ปลูกทุเรียน: dump ยืนยันว่าไม่มีโค้ดปลูกทุเรียนฝั่ง client (ระบบยังปิด) · ยังไม่เคยรันในเกม
+-- v4.4.1: แก้ปุ่ม "ดัมพ์ตามชุดที่เลือก" (และดัมพ์ชื่อที่พิมพ์) ค้างทั้งเกม + ไม่ได้ไฟล์ · เขียนไฟล์ทุกหลังจบแต่ละชื่อ · decompile รันในเธรดแยกพร้อม timeout · grep กรองด้วย bytecode ก่อนถอดโค้ด · สแกนชื่อรอบเดียว · ยังไม่เคยรันในเกม
+-- v4.4: แก้กรีดยางตาม dump 2026-12-01 07:34 · Auto Latex Collection (เคาะถ้วยสวน: ถือ Rubber Can/เช็ก Job/เวลาจาก Config.Orchard) · Auto Rubber Tapping (งานกรีดยาง: TapStart→ถือ→TapFinish) · ใหม่ Auto Sack Catch (SackCatch) · พรีเซ็ต dump ใหม่ 3 ชุด · ยังไม่เคยรันในเกม
+-- v4.3: + Auto Durian Climb (ปีน→สอย→ปา ตามซอร์ส DurianClimb ใน dump 2026-12-01) · Auto Coconut Climb ใช้เรขาคณิตต้นจริง (CoconutTrunk) + เรียนรู้ทิศหมุน · ยังไม่เคยรันในเกม
+-- v4.2: แก้ดั้มเดียวครบค้างทั้งไคลเอนต์ (ถอดโค้ดทีละตัวมี yield+ตัวจับเวลา · เดินต้นไม้แบบแบ่งช่วง · timeout ให้ require/InvokeServer · รอยเท้า dump_progress.txt) · + Auto Buy (ShopCatalog/ShopBuy fish_market) · + Auto Daily (DailyAction) · อ่านจากล็อก Spy 2026-12-01 06:29 PlaceVersion 1653 · ยังไม่ได้รันในเกม
+-- v4.1: แก้ "ดั้มเดียวครบ" ค้าง (Tools/DumpSpy): แคชซอร์สร่วม A+B · yield ตามเวลา · พาธที่ไม่เจอไม่สแกนทั้งเกม · สแกนชื่อรอบเดียว · ข้ามสคริปต์ bytecode ใหญ่ · บันทึกชั่วคราวหลังแต่ละส่วน · ปุ่ม "หยุดดั้ม" (ยังไม่เคยรันในเกม)
+-- v4: + DumpSpy ค้นตัวเรียก remote ทั้งเกม (term "grep:ชื่อ") + ยืนใกล้ร้านชั่วคราวอ่านสินค้าเมื่อ TOO_FAR + พรีเซ็ตใหม่ · VehicleDriver รอ VehicleSeatInput.arm ก่อนเลี้ยว · ระบบใหม่ Automation/AutoCoconutClimb (ทดลอง · ยังไม่เคยรันในเกม)
+-- v3: + ปุ่ม "ดั้มเดียวครบ" (Tools/DumpSpy.sweep: ซอร์สที่ขาด + ค้นตัวเรียก remote ทั้งเกม + สำรวจ prompt สวน + attribute) · พรีเซ็ตอัปเดตตามที่ยังขาด
+-- v2: + ReelSolver (สู้ปลา) · กรีดยาง StartCut/FinishCut · AutoGarden · AutoBasket · remote verified="source" (อ่านจากซอร์ส dump 2026-12-01)
+-- + Tools/DumpSpy (Spy remote + Dump/Decompile ตามชื่อ · แท็บ "Dump & Spy") เพิ่มบนไฟล์ build นี้โดยตรง ต้องคัดลอกเข้า src/ ถ้าจะ build ใหม่
 -- สร้างโดย tools/build.py จาก src/ · แก้ที่ src/ แล้ว build ใหม่ · UI = MacUI ที่แยกจาก original/Dump1_original.lua
 local __MODS, __CACHE, __LOADING = {}, {}, {}
 local function __req(name)
@@ -13,6 +23,60 @@ local function __req(name)
     if v == nil then v = true end
     __CACHE[name] = v
     return v
+end
+__MODS['Automation/AutoBasket'] = function(...)
+-- Automation/AutoBasket: เก็บของที่ถืออยู่ (ผลไม้/ถ้วยยาง) ใส่ตะกร้ารถของเรา (กด F ในเกม = PutInBasket)
+-- ที่มา (Orchard.Prompts): Player attribute Carrying == "Fruit" | "Can" → PutInBasket() เมื่ออยู่ใกล้ตะกร้ารถ
+-- ยังไม่ยืนยัน: ระยะ Basket.putRange (ซอร์ส Config ไม่อยู่ใน dump) → เดินไปใกล้รถ ~4 stud ก่อนเรียก · ขายผลไม้ยังไม่ทำ (ขาด args SellFruit)
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+local V = req("Automation/VehicleDriver")
+
+local S = {
+    id = "basket", name = "Auto Basket (ใส่ตะกร้ารถ)", category = "land", order = 10,
+    locks = { "character" }, interval = 1.5, cycleTimeout = 90, supportsPause = true,
+    defaults = { callBike = true, reach = 4 },
+    status = "-",
+}
+
+local function carrying(ctx)
+    local c = ctx.api.lp:GetAttribute("Carrying")
+    if c == "Fruit" or c == "Can" then return c end
+    return nil
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    if not carrying(ctx) then return false, "ไม่ได้ถือผลไม้/ถ้วยยาง", 3 end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local api = ctx.api
+    local what = carrying(ctx)
+    if not what then return { ok = true, idle = true, msg = "ไม่ได้ถืออะไร", wait = 3 } end
+    local m = api.myVehicle("Motorbike")
+    if not m then
+        if not cfg.callBike then return { ok = false, msg = "ยังไม่มีรถของเรา" } end
+        local err
+        m, err = V.ensureVehicle(ctx, "Motorbike", token)
+        if not m then return { ok = false, msg = tostring(err) } end
+    end
+    local vp = api.vehiclePos(m)
+    if not vp then return { ok = false, msg = "ไม่รู้ตำแหน่งรถ" } end
+    S.status = "ไปที่รถเพื่อใส่ตะกร้า (" .. what .. ")"
+    local okM, whyM = ctx.path:moveTo(vp, token, { arrive = tonumber(cfg.reach) or 4, timeout = 45 })
+    if not okM then return { ok = false, msg = "ไปที่รถไม่ได้: " .. tostring(whyM) } end
+    local r, why = api.invoke("PutInBasket", 8)
+    if not r then return { ok = false, msg = "PutInBasket: " .. tostring(why) } end
+    if not r.ok then return { ok = false, msg = "ใส่ตะกร้าไม่สำเร็จ: " .. tostring(r.key) } end
+    return { ok = true, msg = "ใส่ตะกร้าแล้ว (" .. tostring(r.key) .. ")", gained = { basket = 1 }, wait = 0.5 }
+end
+
+return S
 end
 __MODS['Automation/AutoBoatNavigation'] = function(...)
 -- Automation/AutoBoatNavigation: ขับเรือของเราไปจุดหมายที่เลือก · แสดงตำแหน่ง/ระยะ · ตรวจติด · ยืนยันว่าถึงจากตำแหน่งจริง
@@ -149,6 +213,492 @@ end
 
 return S
 end
+__MODS['Automation/AutoBuy'] = function(...)
+-- Automation/AutoBuy: ซื้อของร้านแม่ค้าปลา (shopId "fish_market") ผ่าน ShopCatalog / ShopBuy ตามที่ Spy เห็นจริง
+-- ที่มา (Spy 2026-12-01 06:29 · PlaceVersion 1653):
+--   ShopCatalog("fish_market", true) => {ok,key="OK",data={shopId,money,items={ {id,kind,state,price,...} }}}   (@39.46 หลัง NPC_fish_buyer พูด)
+--   ShopBuy("fish_market", "betta_food") => {ok=true,key="BETTA_BOUGHT_FOOD",data=<แคตตาล็อกใหม่>}  เงิน 247 → 147 = ราคา 100   (@50.44)
+-- ราคา/สถานะ (owned | buy | locked) อ่านสดทุกครั้ง · ซื้อเฉพาะของที่ server บอก state="buy" · ok~=true = ไม่สำเร็จ แสดง key ที่ server ตอบตามจริง
+-- ยังไม่รู้ (ไม่เคยเห็นในล็อก): key ตอนเงินไม่พอ/ของเต็ม · จำนวนของที่มีอยู่ (ถุงอาหาร/เหยื่อ) ไม่อยู่ใน catalog
+--   → ของที่ไม่ใช่เบ็ดซื้อตาม "จำนวนรวมที่ตั้งไว้ตั้งแต่เปิดสคริปต์" ไม่ใช่ "เติมให้ถึงจำนวนที่มี"
+-- ยังไม่ได้ทดสอบในเกม
+local req = ...
+local U = req("Core/Util")
+local D = req("Core/GameData")
+local C = req("Automation/Common")
+
+local SHOP = "fish_market"
+
+local S = {
+    id = "buy", name = "Auto Buy (ซื้อของร้านปลา)", category = "market", order = 16,
+    locks = { "character" }, interval = 30, cycleTimeout = 120, supportsPause = true,
+    defaults = { goToShop = true, buyRod = false, maxRodLevel = 3, reserve = 0, maxPerCycle = 10, wants = {} },
+    status = "-",
+    bought = {},
+    unknown = {},
+}
+
+function S.resetCounter() S.bought = {} S.unknown = {} end
+
+function S.buyerPrompts()
+    local out = {}
+    local npcs = game:GetService("Workspace"):FindFirstChild("RoleNPCs")
+    if not npcs then return out end
+    for _, n in ipairs(D.SHOPS[SHOP].npcs) do
+        local m = npcs:FindFirstChild(n)
+        local hrp = m and m:FindFirstChild("HumanoidRootPart")
+        local p = hrp and hrp:FindFirstChild("ShopPrompt")
+        if p and p:IsA("ProximityPrompt") then out[#out + 1] = p end
+    end
+    return out
+end
+
+-- id → รายการ (ไม่แตะเกม)
+function S.index(items)
+    local by = {}
+    if type(items) == "table" then
+        for _, it in ipairs(items) do
+            if type(it) == "table" and type(it.id) == "string" then by[it.id] = it end
+        end
+    end
+    return by
+end
+
+-- ตัดสินใจอย่างเดียว ไม่ยิง remote: ของชิ้นถัดไปที่ควรซื้อ (หรือ nil, เหตุผล) · เบ็ดก่อน แล้วตามรายการ wants เรียงตาม id · เก็บ id ที่ร้านไม่มีลง S.unknown
+function S.nextPurchase(cfg, items, money, bought)
+    local by = S.index(items)
+    local budget = (tonumber(money) or 0) - (tonumber(cfg.reserve) or 0)
+    local why
+    if cfg.buyRod then
+        for _, id in ipairs(D.SHOPS[SHOP].rodOrder) do
+            local it = by[id]
+            if it and it.kind == "rod" and it.state == "buy" and (tonumber(it.level) or 99) <= (tonumber(cfg.maxRodLevel) or 0) then
+                local price = tonumber(it.price) or math.huge
+                if price <= budget then return it end
+                why = ("เงินไม่พอซื้อ %s (฿%s)"):format(id, tostring(it.price))
+                break
+            end
+        end
+    end
+    local ids = {}
+    for id, n in pairs(cfg.wants or {}) do
+        if (tonumber(n) or 0) > (bought[id] or 0) then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local it = by[id]
+        if not it then
+            S.unknown[id] = true
+        elseif it.state == "buy" then
+            local price = tonumber(it.price) or math.huge
+            if price <= budget then return it end
+            why = ("เงินไม่พอซื้อ %s (฿%s)"):format(id, tostring(it.price))
+        else
+            why = ("%s สถานะ %s (ยังซื้อไม่ได้)"):format(id, tostring(it.state))
+        end
+    end
+    return nil, why
+end
+
+function S.wantsLeft(cfg)
+    for id, n in pairs(cfg.wants or {}) do
+        if (tonumber(n) or 0) > (S.bought[id] or 0) then return true end
+    end
+    return false
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local cfg = ctx.cfg(S.id)
+    local r1, why1 = ctx.api.resolve("ShopCatalog")
+    if not r1 then return false, why1, 30 end
+    local r2, why2 = ctx.api.resolve("ShopBuy")
+    if not r2 then return false, why2, 30 end
+    if not (cfg.buyRod or S.wantsLeft(cfg)) then return false, "ยังไม่ได้ตั้งของที่จะซื้อ (เบ็ด / id=จำนวน)", 30 end
+    return true
+end
+
+local function readCatalog(api)
+    local r, why = api.invoke("ShopCatalog", 10, SHOP, true)
+    if not r then return nil, tostring(why) end
+    if not r.ok then return nil, tostring(r.key or "ok=false") end
+    if type(r.data.items) ~= "table" then return nil, "ไม่มี items ในคำตอบ" end
+    return r.data
+end
+
+local function goNearShop(ctx, token)
+    local cands = C.candidates(S.buyerPrompts(), nil, nil, ctx.api)
+    local t = ctx.target:pick(S.id, cands, ctx.api.pos())
+    if not t then return false, "ไม่พบแม่ค้าปลา (RoleNPCs.NPC_fish_buyer)" end
+    S.status = ("เดินไปแม่ค้า %.0f stud"):format(t.dist)
+    local okM, whyM = ctx.path:approachPrompt(t.ref, token, 90)
+    if not okM then return false, "ไปหาแม่ค้าไม่ได้: " .. tostring(whyM) end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg, api = ctx.cfg(S.id), ctx.api
+    if cfg.goToShop then
+        local okG, whyG = goNearShop(ctx, token)
+        if not okG then return { ok = false, msg = whyG } end
+    end
+    local cat, why = readCatalog(api)
+    if not cat then
+        if why == D.SHOPS[SHOP].tooFarKey then return { ok = false, msg = "อยู่ไกลร้านเกิน (TOO_FAR) · เปิด 'เดินไปหาแม่ค้า' หรือเดินไปเอง" } end
+        return { ok = false, msg = "อ่านร้านไม่ได้: " .. why }
+    end
+    local items, money = cat.items, tonumber(cat.money) or 0
+    local did, spent, lastWhy = 0, 0, nil
+    local limit = math.max(1, tonumber(cfg.maxPerCycle) or 10)
+    for _ = 1, limit do
+        if token.cancelled then break end
+        local it, whyN = S.nextPurchase(cfg, items, money, S.bought)
+        if not it then lastWhy = whyN break end
+        S.status = ("ซื้อ %s (฿%s)"):format(it.id, tostring(it.price))
+        local r, whyR = api.invoke("ShopBuy", 10, SHOP, it.id)
+        if not r then return { ok = false, msg = ("ShopBuy %s: %s"):format(it.id, tostring(whyR)) } end
+        if not r.ok then
+            return { ok = false, msg = ("ซื้อ %s ไม่สำเร็จ: %s"):format(it.id, tostring(r.key)) }
+        end
+        did += 1
+        S.bought[it.id] = (S.bought[it.id] or 0) + 1
+        local after = tonumber(r.data.money)
+        if after then
+            spent += math.max(0, money - after)
+            money = after
+        end
+        if type(r.data.items) == "table" then
+            items = r.data.items
+        else
+            local cat2 = readCatalog(api)
+            if not cat2 then break end
+            items, money = cat2.items, tonumber(cat2.money) or money
+        end
+        U.sleep(0.4, token)
+    end
+    local unk = {}
+    for id in pairs(S.unknown) do unk[#unk + 1] = id end
+    table.sort(unk)
+    local note = #unk > 0 and (" · ไม่พบ id ในร้าน: " .. table.concat(unk, ",")) or ""
+    if did == 0 then
+        return { ok = true, idle = true, msg = (lastWhy or "ไม่มีอะไรต้องซื้อ") .. note, wait = 30 }
+    end
+    S.status = ("ซื้อ %d ชิ้น ใช้ ฿%s · เหลือ ฿%s"):format(did, U.fmtInt(spent), U.fmtInt(money))
+    return { ok = true, msg = S.status .. note, wait = 10 }
+end
+
+-- ปุ่มมือ: อ่านรายการสินค้าสดจากร้าน (ไม่ซื้อ) · ต้องอยู่ใกล้ร้าน
+function S.catalogText(ctx)
+    local cat, why = readCatalog(ctx.api)
+    if not cat then return false, why == D.SHOPS[SHOP].tooFarKey and "อยู่ไกลร้านเกิน (TOO_FAR) · เดินไปหาแม่ค้าปลาก่อน" or why end
+    local lines = { ("เงิน ฿%s"):format(U.fmtInt(tonumber(cat.money) or 0)) }
+    for _, it in ipairs(cat.items) do
+        if type(it) == "table" then
+            lines[#lines + 1] = ("%s · %s · ฿%s"):format(tostring(it.id), tostring(it.state), tostring(it.price))
+        end
+    end
+    return true, table.concat(lines, "\n")
+end
+
+return S
+end
+__MODS['Automation/AutoCoconutClimb'] = function(...)
+-- Automation/AutoCoconutClimb: ปีนต้นมะพร้าว + บิดลูกด้วย flow จริงของเกม (ทดลอง · ยังไม่เคยรันในเกม)
+-- ที่มา (dump coconut_palm 2026-12-01: PlayerScripts.CoconutClimb + Shared.Config.CoconutClimb):
+--   prompt "CoconutClimbPrompt" (attr CoconutTree = ชื่อต้น) → CoconutClimb:InvokeServer("Start", treeName) → {ok,key,data={topS,side}}
+--   ปีน: ตัวเกมอ่าน Humanoid.MoveDirection เทียบกล้อง (หน้า>0.35 = ขึ้น, ซ้ายขวา>0.5 = หมุนรอบต้น) หรือปุ่ม W/S/A/D
+--   บิดลูก: ("TwistBegin", slot) → รอ Config.Twist.SECONDS → ("Twist", slot) · ออก: ("End") (client เรียกเองตอนลงถึงพื้น)
+--   slot = ลำดับบิตของ attribute CoconutsUp บนต้น (บิต slot-1) · ลูกที่เห็น = Workspace.CoconutClimbView.Nut_<slot> (attr CoconutTree, CoconutSlot)
+-- v4.3: dump 2026-12-01 มี Shared.CoconutTrunk แล้ว → ใช้ path/project/at/topS ของจริง (เงื่อนไขบิด: s ≥ topS-1.2 · มุมรอบต้น ≤ Twist.FRONT_ANGLE · ระยะ ≤ Twist.REACH-0.3)
+--   ทิศหมุนรอบต้น: ไม่ใช้สมมติฐาน θ แล้ว · ลองทิศหนึ่งแล้ววัดมุมที่เหลือ เพิ่มขึ้นก็กลับทิศ
+--   สมมติฐาน: Humanoid:Move ต่อเฟรมทับ ControlModule ได้ · ถ้าเกมไม่เห็นการเคลื่อนที่ ระบบจะจบด้วยเหตุผล "ไม่ขยับ" ไม่รายงานว่าสำเร็จ
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local S = {
+    id = "coconut", name = "Auto Coconut Climb (ปีนมะพร้าว · ทดลอง)", category = "land", order = 7,
+    locks = { "character" }, interval = 3, cycleTimeout = 160, supportsPause = true,
+    defaults = { maxDistance = 400, blockSec = 120, climbTimeout = 70, minNuts = 1 },
+    status = "-",
+    WAITING_FOR = "ยืนยันในเกมจริง · ถ้าปีนไม่ขยับ/บิดไม่ติด ต้องการ dump Shared.CoconutTrunk (พรีเซ็ต มะพร้าว/ปาล์ม ในแท็บ Dump & Spy)",
+}
+
+-- บริสุทธิ์: slot ที่ยังอยู่บนต้นจาก bitmask (บิต slot-1) · เรียงน้อย→มาก
+function S.slotsFromMask(mask, maxSlots)
+    local out = {}
+    mask = math.floor(tonumber(mask) or 0)
+    if mask <= 0 then return out end
+    for slot = 1, (maxSlots or 16) do
+        if bit32.btest(mask, bit32.lshift(1, slot - 1)) then out[#out + 1] = slot end
+    end
+    return out
+end
+
+-- บริสุทธิ์: มุมรอบแกนแนวตั้ง (เรเดียน) ตามสมมติฐาน θ = atan2(-dz, dx)
+function S.theta(axis, p)
+    return math.atan2(-(p.Z - axis.Z), p.X - axis.X)
+end
+
+function S.wrapPi(a)
+    return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- บริสุทธิ์: ปุ่มหมุน: -1 = A (θ เพิ่ม) · +1 = D (θ ลด) · 0 = ถึงมุมแล้ว (ตามโค้ด stepMine: θ -= move*CIRCLE_SPEED*dt)
+function S.circleKey(thetaMe, thetaNut, tol)
+    local d = S.wrapPi(thetaNut - thetaMe)
+    if math.abs(d) <= (tol or 0.12) then return 0 end
+    return d > 0 and -1 or 1
+end
+
+local function gameCfg()
+    local ok, cfg = pcall(function() return require(RS.Shared.Config.CoconutClimb) end)
+    if not ok or type(cfg) ~= "table" then return nil, "require Shared.Config.CoconutClimb ไม่ได้" end
+    if type(cfg.PROMPT_NAME) ~= "string" or type(cfg.TREE_FOLDER) ~= "table" then return nil, "Config.CoconutClimb ไม่มี PROMPT_NAME/TREE_FOLDER" end
+    if type(cfg.Twist) ~= "table" or not tonumber(cfg.Twist.SECONDS) or not tonumber(cfg.Twist.REACH) then return nil, "Config.CoconutClimb.Twist ไม่ครบ" end
+    return cfg
+end
+
+local function treeFolder(cfg)
+    local node = Workspace
+    for _, n in ipairs(cfg.TREE_FOLDER) do
+        node = node and node:FindFirstChild(n)
+    end
+    return node
+end
+
+local promptCache, promptCacheAt = {}, 0
+local function refreshPrompts(cfg)
+    promptCache, promptCacheAt = {}, os.clock()
+    local n = 0
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        n += 1
+        if n % 4000 == 0 then task.wait() end
+        if d:IsA("ProximityPrompt") and d.Name == cfg.PROMPT_NAME then
+            local t = d:GetAttribute("CoconutTree")
+            if t ~= nil then promptCache[tostring(t)] = d end
+        end
+    end
+end
+local function promptOf(cfg, treeName)
+    local p = promptCache[treeName]
+    if p and p.Parent then return p end
+    if os.clock() - promptCacheAt > 20 then refreshPrompts(cfg) end
+    p = promptCache[treeName]
+    if p and p.Parent then return p end
+    return nil
+end
+
+local function nutsOf(tree)
+    local out = {}
+    local view = Workspace:FindFirstChild("CoconutClimbView")
+    if not view then return out end
+    for _, p in ipairs(view:GetChildren()) do
+        if p:IsA("BasePart") and p:GetAttribute("CoconutTree") == tree.Name then
+            local slot = p:GetAttribute("CoconutSlot")
+            if type(slot) == "number" then out[slot] = p end
+        end
+    end
+    return out
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local cfg, cwhy = gameCfg()
+    if not cfg then return false, cwhy, 30 end
+    if cfg.ENABLED ~= true then return false, "เกมปิดระบบปีนมะพร้าว (Config.ENABLED)", 60 end
+    if RS:GetAttribute("CoconutClimbOn") ~= true then return false, "เซิร์ฟเวอร์ยังไม่เปิดระบบ (ReplicatedStorage.CoconutClimbOn ไม่ใช่ true)", 30 end
+    return true
+end
+
+-- ปีน/หมุน/บิด จนไม่มีลูกที่บิดได้ แล้วลงมา · คืน (จำนวนที่บิดสำเร็จ, เหตุผลที่หยุด)
+-- v4.3: ใช้เรขาคณิตต้นจริงจาก Shared.CoconutTrunk (path/project/at/topS) แทนสมมติฐาน GetPivot
+--   เงื่อนไขบิดตามซอร์ส client (targetNut): อยู่สูงพอ (s ≥ topS-1.2) · มุมรอบลำต้นระหว่างเรากับลูก ≤ Twist.FRONT_ANGLE · ระยะ ≤ Twist.REACH-0.3
+--   ทิศหมุนรอบต้นไม่ใช้สมมติฐาน θ: ลองทิศหนึ่งแล้ววัดมุมที่เหลือ ถ้าเพิ่มขึ้นให้กลับทิศ (เรียนรู้เอง)
+local function climb(ctx, token, cfg, scfg, tree)
+    local api = ctx.api
+    local char = api.char()
+    if not (char and api.hum() and api.hrp()) then return 0, "ไม่มีตัวละคร" end
+    local okT, CT = pcall(function() return require(RS.Shared.CoconutTrunk) end)
+    if not okT or type(CT) ~= "table" then return 0, "require Shared.CoconutTrunk ไม่ได้" end
+    local path = CT.path(tree)
+    if not path then return 0, "ต้น " .. tree.Name .. " ไม่มี Collision.TrunkCollision" end
+    local topS = CT.topS(tree, path)
+    local reach = tonumber(cfg.Twist.REACH) - 0.4
+    local frontMax = (tonumber(cfg.Twist.FRONT_ANGLE) or 60) - 8
+    local twistSec = tonumber(cfg.Twist.SECONDS)
+
+    -- มุมรอบลำต้นระหว่างตำแหน่งเรากับลูก (สูตรเดียวกับ around ใน client เกม)
+    local function aroundDeg(me, nut)
+        local a = CT.at(path, (CT.project(path, me)))
+        local v1 = Vector3.new(nut.X - a.X, 0, nut.Z - a.Z)
+        local v2 = Vector3.new(me.X - a.X, 0, me.Z - a.Z)
+        if v1.Magnitude < 0.05 or v2.Magnitude < 0.05 then return 0 end
+        return math.deg(math.acos(math.clamp(v1.Unit:Dot(v2.Unit), -1, 1)))
+    end
+
+    local ux, uz = 0, 0 -- uz: +1 ขึ้น / -1 ลง · ux: ±1 หมุน
+    local moveName = "TripleXCoconutMove"
+    local function stepMove()
+        local h = api.hum()
+        if h then pcall(function() h:Move(Vector3.new(ux, 0, -uz), true) end) end
+    end
+    RunService:BindToRenderStep(moveName, Enum.RenderPriority.Input.Value + 1, stepMove)
+    local hb = RunService.Heartbeat:Connect(stepMove)
+
+    local twisted, tried, why = 0, {}, "หมดเวลา " .. scfg.climbTimeout .. " วิ"
+    local lastKeys = {}
+    local ok, err = pcall(function()
+        local t0 = U.now()
+        local lastS, stallSince = nil, nil
+        local sign, errAt, errPrev = 1, 0, nil
+        while U.now() - t0 < scfg.climbTimeout do
+            if token.cancelled then why = "cancelled" return end
+            local hrp = api.hrp()
+            if not hrp then why = "ตัวละครหาย" return end
+            if char:GetAttribute("CoconutClimb") == nil then why = "เกมจบการปีนแล้ว" return end
+            local slots = S.slotsFromMask(tree:GetAttribute("CoconutsUp"), 16)
+            local nuts = nutsOf(tree)
+            local best, bestAng
+            for _, slot in ipairs(slots) do
+                local part = nuts[slot]
+                if part and (tried[slot] or 0) < 2 then
+                    local ang = aroundDeg(hrp.Position, part.Position)
+                    if not bestAng or ang < bestAng then best, bestAng = slot, ang end
+                end
+            end
+            if not best then
+                why = (#slots == 0) and "ไม่มีลูกบนต้นแล้ว" or "ลูกที่เหลือไม่มี view หรือบิดไม่สำเร็จครบ 2 ครั้ง"
+                return
+            end
+            local part = nuts[best]
+            local sMe = CT.project(path, hrp.Position)
+            local dist = (part.Position - hrp.Position).Magnitude
+            local ang = aroundDeg(hrp.Position, part.Position)
+
+            if sMe >= topS - 1.2 and ang <= frontMax and dist <= reach then
+                ux, uz = 0, 0
+                tried[best] = (tried[best] or 0) + 1
+                local b, bwhy = api.invoke("CoconutClimb", 8, "TwistBegin", best)
+                if b and b.ok then
+                    U.sleep(twistSec + 0.1, token)
+                    local f, fwhy = api.invoke("CoconutClimb", 8, "Twist", best)
+                    if f and f.ok then
+                        twisted += 1
+                    else
+                        lastKeys[#lastKeys + 1] = "Twist:" .. tostring(f and f.key or fwhy)
+                    end
+                else
+                    lastKeys[#lastKeys + 1] = "TwistBegin:" .. tostring(b and b.key or bwhy)
+                end
+                U.sleep(0.4, token)
+            else
+                -- ขึ้นจนถึงระดับลูก (client เปิดให้บิดเมื่อ s ≥ topS-1.2)
+                if sMe < topS - 1.0 then uz = 1 else uz = 0 end
+                -- ติดนิ่งตอนขึ้น = ถึงยอดแล้ว หรือ Move ไม่ถูกอ่าน
+                if lastS and uz == 1 and math.abs(sMe - lastS) < 0.02 then
+                    stallSince = stallSince or U.now()
+                    if U.now() - stallSince > 6 then why = "ปีนไม่ขยับ (Humanoid:Move อาจไม่ถูกอ่านตอนปีน)" return end
+                else
+                    stallSince = nil
+                end
+                lastS = sMe
+                -- หมุนหามุมที่ต้อง ≤ frontMax
+                if ang > frontMax - 4 then
+                    if ux == 0 then errAt, errPrev = U.now(), ang end
+                    ux = sign
+                    if U.now() - errAt > 0.7 then
+                        if errPrev and ang > errPrev + 4 then sign = -sign ux = sign end
+                        errAt, errPrev = U.now(), ang
+                    end
+                else
+                    ux = 0
+                    if sMe >= topS - 1.2 and dist > reach then
+                        tried[best] = (tried[best] or 0) + 1
+                        lastKeys[#lastKeys + 1] = ("slot %d: มุมตรงแต่ไกล %.1f > %.1f"):format(best, dist, reach)
+                    end
+                end
+                S.status = ("ปีน %s · ลูก %d ห่าง %.1f (ต้อง ≤ %.1f) · มุม %.0f° (≤ %.0f) · s %.1f/%.1f · บิดแล้ว %d"):format(tree.Name, best, dist, reach, ang, frontMax, sMe, topS, twisted)
+                task.wait(0.08)
+            end
+        end
+    end)
+    if not ok then why = "ผิดพลาด: " .. tostring(err) end
+    -- ลงจากต้น: ให้เกมจบเอง (client เรียก End ตอนลงถึงพื้น) · เกิน 30 วิค่อยเรียก End ตรง
+    ux, uz = 0, -1
+    local t1 = U.now()
+    while U.now() - t1 < 30 and not token.cancelled and char:GetAttribute("CoconutClimb") ~= nil do task.wait(0.2) end
+    ux, uz = 0, 0
+    pcall(function() RunService:UnbindFromRenderStep(moveName) end)
+    pcall(function() hb:Disconnect() end)
+    local h = api.hum()
+    if h then pcall(function() h:Move(Vector3.new(0, 0, 0), true) end) end
+    if char:GetAttribute("CoconutClimb") ~= nil then
+        api.invoke("CoconutClimb", 8, "End")
+        why = why .. " · ลงเองไม่ถึง → เรียก End ตรง"
+    end
+    if #lastKeys > 0 then why = why .. " · " .. table.concat(lastKeys, " | ", math.max(1, #lastKeys - 2), #lastKeys) end
+    return twisted, why
+end
+
+function S.cycle(ctx, token)
+    local api, scfg = ctx.api, ctx.cfg(S.id)
+    local cfg, cwhy = gameCfg()
+    if not cfg then return { ok = false, msg = cwhy } end
+    local folder = treeFolder(cfg)
+    if not folder then return { ok = true, idle = true, msg = "ไม่พบโฟลเดอร์ต้นมะพร้าว (Config.TREE_FOLDER)", wait = 20 } end
+
+    local prompts, nutsByPrompt = {}, {}
+    for _, tree in ipairs(folder:GetChildren()) do
+        if tree:IsA("Model") then
+            local n = #S.slotsFromMask(tree:GetAttribute("CoconutsUp"), 16)
+            if n >= scfg.minNuts then
+                local p = promptOf(cfg, tree.Name)
+                if p and p.Enabled then
+                    prompts[#prompts + 1] = p
+                    nutsByPrompt[p] = n
+                end
+            end
+        end
+    end
+    if #prompts == 0 then return { ok = true, idle = true, msg = "ไม่มีต้นที่มีลูกพร้อมบิด (หรือยังไม่เจอ prompt)", wait = 15 } end
+    local cands = C.candidates(prompts, function(p) return "coconut:" .. tostring(p:GetAttribute("CoconutTree")) end, function(p) return nutsByPrompt[p] or 0 end, api)
+    local t = ctx.target:pick(S.id, cands, api.pos(), scfg.maxDistance)
+    if not t then return { ok = true, idle = true, msg = "ไม่มีต้นในระยะ", wait = 8 } end
+
+    local treeName = tostring(t.ref:GetAttribute("CoconutTree"))
+    local tree = folder:FindFirstChild(treeName)
+    if not tree then
+        ctx.target:block(t.key, scfg.blockSec)
+        return { ok = false, msg = "ไม่พบต้นชื่อ " .. treeName .. " ใต้โฟลเดอร์ต้นมะพร้าว" }
+    end
+    S.status = "ไปที่ต้น " .. treeName
+    local char = api.char()
+    local r = C.usePromptVerified(ctx, token, t.ref, function() return char ~= nil and char:GetAttribute("CoconutClimb") ~= nil end, {
+        verifyTimeout = 6, okMsg = "เริ่มปีน " .. treeName,
+        failMsg = "กดแล้วแต่เซิร์ฟเวอร์ไม่ตั้ง attribute CoconutClimb (ไกลเกิน/มือไม่ว่าง/cooldown?)",
+    })
+    if not r.ok then
+        ctx.target:block(t.key, scfg.blockSec)
+        return r
+    end
+    local twisted, why = climb(ctx, token, cfg, scfg, tree)
+    S.status = ("ต้น %s · บิดสำเร็จ %d · %s"):format(treeName, twisted, why)
+    if twisted == 0 then
+        ctx.target:block(t.key, scfg.blockSec)
+        return { ok = false, msg = S.status }
+    end
+    return { ok = true, msg = S.status, gained = { coconut_twist = twisted }, wait = 4 }
+end
+
+return S
+end
 __MODS['Automation/AutoCrabTrap'] = function(...)
 -- Automation/AutoCrabTrap: กู้ลอบปูที่มีของ แล้ววางคืน
 -- ลำดับยืนยันจาก Spy: TrapBeginPull(id) → TrapPullBeat(id,true,nil) × beats ห่าง ~autoGap*speed → TrapFinishPull(id,0) → TrapAfterPull(id,bait)
@@ -250,11 +800,508 @@ end
 
 return S
 end
+__MODS['Automation/AutoDaily'] = function(...)
+-- Automation/AutoDaily: รับรางวัลรายวัน / รางวัลกลุ่ม ผ่าน DailyAction ตามที่ Spy เห็นจริง
+-- ที่มา (Spy 2026-12-01 06:29 · PlaceVersion 1653):
+--   DailyAction("Get")        => {ok,key="OK",data={enabled,daily,login={claimedToday,streak,next,step,resetIn,...},group={id,got,reward},play={at,nextHours,sec,ready,done,...}}}
+--   DailyAction("Claim")      => {ok,key="DAILY_CLAIMED",data=<ใหม่>,args={boost,feed,step}}   (login.claimedToday false → true)
+--   DailyAction("GroupClaim") => {ok,key="GROUP_CLAIMED",data=<ใหม่>}                             (group.got false → true)
+-- ไม่ทำ: รางวัลเล่นครบเวลา (data.play) — ล็อกไม่เห็นคำสั่งที่ใช้รับ (GameData.MISSING.DailyPlayClaim · พรีเซ็ต "daily_play" ในแท็บ Dump & Spy)
+-- รางวัลกลุ่ม: ล็อกไม่เห็นว่า server ตอบอะไรถ้าไม่ได้อยู่ในกลุ่ม → ถ้าไม่ได้ GROUP_CLAIMED จะพัก 1 ชั่วโมงแล้วแสดง key ที่ตอบ
+-- ยังไม่ได้ทดสอบในเกม
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local S = {
+    id = "daily", name = "Auto Daily (รางวัลรายวัน/กลุ่ม)", category = "core", order = 17,
+    locks = {}, interval = 300, cycleTimeout = 40, supportsPause = true,
+    defaults = { claimLogin = true, claimGroup = true },
+    status = "-",
+    groupBlockUntil = 0,
+}
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local r, whyR = ctx.api.resolve("DailyAction")
+    if not r then return false, whyR, 30 end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg, api = ctx.cfg(S.id), ctx.api
+    local r, why = api.invoke("DailyAction", 10, "Get")
+    if not r then return { ok = false, msg = "Get: " .. tostring(why) } end
+    if not r.ok then return { ok = false, msg = "Get ไม่สำเร็จ: " .. tostring(r.key) } end
+    local d = r.data
+    if d.enabled == false or d.daily == false then
+        return { ok = true, idle = true, msg = "ระบบรายวันของเกมปิดอยู่", wait = 600 }
+    end
+    local login = type(d.login) == "table" and d.login or nil
+    local group = type(d.group) == "table" and d.group or nil
+    local msgs = {}
+
+    if cfg.claimLogin and login and login.claimedToday == false then
+        local c, whyC = api.invoke("DailyAction", 10, "Claim")
+        if c and c.ok and c.key == "DAILY_CLAIMED" then
+            msgs[#msgs + 1] = ("รับรายวันแล้ว (streak %s)"):format(tostring(type(c.data.login) == "table" and c.data.login.streak or "?"))
+            if type(c.data.login) == "table" then login = c.data.login end
+            if type(c.data.group) == "table" then group = c.data.group end
+        else
+            msgs[#msgs + 1] = "รับรายวันไม่สำเร็จ: " .. tostring(c and c.key or whyC)
+        end
+    end
+
+    if cfg.claimGroup and group and group.got == false and U.now() >= S.groupBlockUntil then
+        local g, whyG = api.invoke("DailyAction", 10, "GroupClaim")
+        if g and g.ok and g.key == "GROUP_CLAIMED" then
+            msgs[#msgs + 1] = "รับรางวัลกลุ่มแล้ว"
+            if type(g.data.login) == "table" then login = g.data.login end
+        else
+            S.groupBlockUntil = U.now() + 3600
+            msgs[#msgs + 1] = ("รับรางวัลกลุ่มไม่ได้ (%s) · พัก 1 ชม."):format(tostring(g and g.key or whyG))
+        end
+    end
+
+    local resetIn = login and tonumber(login.resetIn) or nil
+    local wait = math.max(60, math.min(1800, (resetIn or 1800) + 5))
+    if #msgs == 0 then
+        S.status = "ไม่มีอะไรให้รับตอนนี้"
+        return { ok = true, idle = true, msg = S.status, wait = wait }
+    end
+    S.status = table.concat(msgs, " · ")
+    return { ok = true, msg = S.status, wait = wait }
+end
+
+return S
+end
+__MODS['Automation/AutoDurianClimb'] = function(...)
+-- Automation/AutoDurianClimb: ปีนต้นทุเรียน → สอย (CutBegin/Cut) → ปาให้เพื่อนรับ/กระสอบ ด้วย flow จริงของเกม (ยังไม่เคยรันในเกม)
+-- ที่มา (dump_sweep 2026-12-01 · PlaceVersion 1653): PlayerScripts.DurianClimb (main) + Shared.DurianClimbRules/DurianTrunk/Config.DurianClimb + Workspace.DurianClimbSpots
+--   เริ่มปีน: prompt "DurianClimbPrompt" (อยู่ใต้ Workspace.DurianClimbSpots.<spot>, มี ObjectValue "Tree" ชี้ต้น) → ตัวเกมเรียก DurianClimb:InvokeServer("Start", tree)
+--   ปีน/หมุน: ตัวเกมอ่าน Humanoid.MoveDirection เทียบกล้อง (หน้า>0.35 = ขึ้น · ซ้ายขวา>0.5 = หมุนรอบต้น) หรือปุ่ม W/S/A/D → ที่นี่ขับด้วย Humanoid:Move
+--   สอย: ปุ่ม E = ContextAction "DurianClimbAct" → CutBegin(fruitId) → รอ cutTime → Cut(fruitId) → ถือ (attr ตัวละคร DurianHold) → กด E อีกครั้ง = Throw("Player", userId | "Ground", pos)
+--   เกมเลือกผลเอง (targetFruit ใช้ DurianClimbRules.canReach) · ระบบนี้ใช้ canReach ตัวเดียวกันตัดสินว่าพร้อมกด E
+-- ข้อจำกัดที่รู้จากซอร์ส: ปาลงพื้น = ผลลงโฟลเดอร์ OrchardDiscarded (ของเสีย · Config.Waste COUNT=3 พัก 60 วิ) → ค่าเริ่มต้นจึง "ไม่สอยถ้าไม่มีคนรับ"
+--   ผู้รับ = ผู้เล่นอื่นที่ attr ตัวละคร DurianCatchReady == UserId ของเรา · หรือ attr ตัวละครเรา SackAuto == true (กระสอบ · ยังไม่รู้วิธีได้มา/args SackCatch)
+-- สมมติฐานที่ยังไม่ยืนยันในเกม: (1) Humanoid:Move ทับ ControlModule ได้ขณะ PlatformStand (2) CAS:CallFunction("DurianClimbAct") กดแทน E ได้ ไม่ได้ก็ลอง VirtualInputManager แล้วค่อยยิง remote ตรง
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local CAS = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+
+local S = {
+    id = "durian_climb", name = "Auto Durian Climb (ปีนสอยทุเรียน · ทดลอง)", category = "land", order = 6,
+    locks = { "character" }, interval = 3, cycleTimeout = 170, supportsPause = true,
+    defaults = { maxDistance = 400, blockSec = 90, climbTimeout = 110, minFruit = 1, allowGroundThrow = false, reachMargin = 0.9 },
+    status = "-",
+    WAITING_FOR = "Spy ตอนใช้กระสอบ (SackCatch) + วิธีได้ attr SackAuto · ยืนยันในเกมว่า Humanoid:Move / ปุ่ม E จำลองได้",
+}
+
+-- บริสุทธิ์: ห่ามุมองศาให้อยู่ใน [-180,180)
+function S.wrapDeg(a)
+    return (a + 180) % 360 - 180
+end
+
+-- บริสุทธิ์: เครื่องหมายหมุนรอบต้นที่เกมล็อกไว้ตอนเริ่มหมุน (DurianClimb.circleStep): sign(up × outOf(θ) · camRight) · ถ้าน้อยกว่า 0.15 = +1
+function S.circleSign(up, out, camRight)
+    local d = up:Cross(out):Dot(camRight)
+    if math.abs(d) > 0.15 then return d > 0 and 1 or -1 end
+    return 1
+end
+
+local function shared()
+    local ok, res = pcall(function()
+        local sh = RS:WaitForChild("Shared", 5)
+        local cf = sh:WaitForChild("Config", 5)
+        return {
+            cfg = require(cf:WaitForChild("DurianClimb", 5)),
+            trunk = require(sh:WaitForChild("DurianTrunk", 5)),
+            rules = require(sh:WaitForChild("DurianClimbRules", 5)),
+        }
+    end)
+    if not ok or type(res) ~= "table" then return nil, "require โมดูล DurianClimb ไม่ได้: " .. tostring(res) end
+    if type(res.cfg) ~= "table" or type(res.trunk) ~= "table" or type(res.rules) ~= "table" then return nil, "โมดูล DurianClimb ไม่ใช่ table" end
+    return res
+end
+
+local function spots(sh, minFruit)
+    local out = {}
+    local f = Workspace:FindFirstChild("DurianClimbSpots")
+    if not f then return out end
+    for _, spot in ipairs(f:GetChildren()) do
+        local p = spot:FindFirstChild(sh.cfg.PROMPT_NAME)
+        local tv = spot:FindFirstChild("Tree")
+        local tree = tv and tv:IsA("ObjectValue") and tv.Value or nil
+        if p and p:IsA("ProximityPrompt") and p.Enabled and tree and tree.Parent then
+            if tree:GetAttribute("ClimbBusyBy") == nil and (tonumber(tree:GetAttribute("FruitCount")) or 0) >= minFruit then
+                out[#out + 1] = { prompt = p, tree = tree }
+            end
+        end
+    end
+    return out
+end
+
+-- ผู้รับที่พร้อมรับจากเรา (ตามซอร์ส: ตัวละครผู้รับตั้ง DurianCatchReady = UserId ผู้ปา)
+local function readyCatcher()
+    local me = Players.LocalPlayer
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= me and p.Character and p.Character:GetAttribute("DurianCatchReady") == me.UserId then return p end
+    end
+    return nil
+end
+
+local function throwSafe(char, scfg)
+    if readyCatcher() then return true, "friend" end
+    if char and char:GetAttribute("SackAuto") == true then return true, "sack" end
+    if scfg.allowGroundThrow then return true, "ground" end
+    return false, "ต้องมีผู้รับพร้อม (DurianCatchReady) หรือกระสอบ (SackAuto) · ปาลงพื้น = ผลเสีย"
+end
+
+-- สแกนผลบนต้น (เหมือน scanFruits ของเกม)
+local function scanFruits(sh, path)
+    local out = {}
+    local f = Workspace:FindFirstChild("OrchardFruit")
+    if not f then return out end
+    for _, m in ipairs(f:GetChildren()) do
+        if m:IsA("Model") and m:GetAttribute("TreeType") == sh.cfg.TREE_TYPE then
+            local tip = m:GetAttribute("Tip")
+            if typeof(tip) == "Vector3" and m:GetAttribute("ClimbHeldBy") == nil and m:GetAttribute("ThrowT0") == nil and m:GetAttribute("ClimbCut") == nil then
+                local s, off = sh.trunk.project(path, tip)
+                if off <= 9 and s <= path.total then out[#out + 1] = { model = m, tip = tip, s = s } end
+            end
+        end
+    end
+    return out
+end
+
+-- ตัวขับปุ่มเคลื่อนที่: Humanoid:Move(ux, -uz) แบบอิงกล้อง ทุกเฟรม (หลัง ControlModule)
+local function newDriver(api)
+    local ux, uz = 0, 0
+    local name = "TripleXDurianMove"
+    local function step()
+        local h = api.hum()
+        if h then pcall(function() h:Move(Vector3.new(ux, 0, -uz), true) end) end
+    end
+    RunService:BindToRenderStep(name, Enum.RenderPriority.Input.Value + 1, step)
+    local hb = RunService.Heartbeat:Connect(step)
+    return {
+        set = function(x, z) ux, uz = x, z end,
+        stop = function()
+            ux, uz = 0, 0
+            pcall(function() RunService:UnbindFromRenderStep(name) end)
+            pcall(function() hb:Disconnect() end)
+            local h = api.hum()
+            if h then pcall(function() h:Move(Vector3.new(0, 0, 0), true) end) end
+        end,
+    }
+end
+
+-- กดปุ่ม E ของเกม: 1) CAS:CallFunction 2) VirtualInputManager · ผลสำเร็จตัดสินจาก attr ที่ server ตั้ง (ผู้เรียกตรวจเอง)
+local function pressAct(method)
+    if method == 1 then
+        pcall(function()
+            local dummy = Instance.new("Folder")
+            CAS:CallFunction("DurianClimbAct", Enum.UserInputState.Begin, dummy)
+            dummy:Destroy()
+        end)
+    elseif method == 2 then
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+            task.wait(0.08)
+            vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+        end)
+    end
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local sh, swhy = shared()
+    if not sh then return false, swhy, 30 end
+    if sh.cfg.ENABLED ~= true then return false, "เกมปิดระบบปีนทุเรียน (Config.ENABLED)", 60 end
+    if RS:GetAttribute(sh.cfg.ON_ATTR) ~= true then return false, "เซิร์ฟเวอร์ยังไม่เปิดระบบ (ReplicatedStorage." .. tostring(sh.cfg.ON_ATTR) .. " ไม่ใช่ true)", 30 end
+    return true
+end
+
+-- ปีน/หมุน/สอย/ปา จนไม่มีผลให้สอยหรือหมดเวลา แล้วลงมา · คืน (จำนวนที่ปาสำเร็จ, เหตุผลที่หยุด)
+local function run(ctx, token, sh, tree, scfg)
+    local api = ctx.api
+    local rules, trunk, cfg = sh.rules, sh.trunk, sh.cfg
+    local char = api.char()
+    local path = trunk.path(tree)
+    if not (char and api.hrp()) then return 0, "ไม่มีตัวละคร" end
+    if not path then return 0, "ต้นไม่มี Collision.TrunkCollision" end
+
+    local drv = newDriver(api)
+    local thrown, why = 0, "หมดเวลา " .. tostring(scfg.climbTimeout) .. " วิ"
+    local fails = {}
+    local function fail(msg) fails[#fails + 1] = msg end
+    local actMethod = 1 -- 1=CAS 2=VIM 3=remote ตรง · เลื่อนขั้นเมื่อ attr ที่ server ตั้งไม่ขึ้น
+
+    local ok, err = pcall(function()
+        local t0 = U.now()
+        local scanAt, fruits = 0, {}
+        local circling, circSign, flip, errAt, errPrev = false, 1, 1, 0, nil
+        local lastS, stallAt = nil, U.now()
+        while U.now() - t0 < scfg.climbTimeout do
+          repeat
+            if token.cancelled then why = "cancelled" return end
+            local hrp = api.hrp()
+            if not hrp then why = "ตัวละครหาย" return end
+            if char:GetAttribute("DurianClimb") == nil then
+                why = (char:GetAttribute("DurianFall") == true) and "ตกจากต้น (ยามเห็น/ลื่น)" or "เกมจบการปีนแล้ว"
+                return
+            end
+
+            -- (1) กำลังถือผล → ปา
+            if char:GetAttribute("DurianHold") ~= nil then
+                drv.set(0, 0)
+                local safe, how = throwSafe(char, scfg)
+                if not safe then
+                    why = "ถือผลแต่ไม่มีที่ปาปลอดภัย: " .. tostring(how)
+                    return
+                end
+                local id = char:GetAttribute("DurianHold")
+                local cleared = false
+                for attempt = 1, 3 do
+                    if attempt <= 2 then
+                        pressAct(actMethod == 3 and 1 or actMethod)
+                    else
+                        local friend = readyCatcher()
+                        local a1, a2
+                        if friend then
+                            a1, a2 = "Player", friend.UserId
+                        else
+                            local out = trunk.outOf(path, trunk.sideOf(path, hrp.Position))
+                            local want = path.base + out * math.clamp(8, cfg.Throw.MIN_RANGE + 1, cfg.Throw.MAX_RANGE - 1)
+                            a1, a2 = "Ground", rules.clampTarget(path, Vector3.new(want.X, path.base.Y, want.Z))
+                        end
+                        local r, rwhy = api.invoke("DurianClimb", 8, "Throw", a1, a2)
+                        if not (r and r.ok) then fail("Throw:" .. tostring(r and r.key or rwhy)) end
+                    end
+                    if U.waitUntil(function() return char:GetAttribute("DurianHold") ~= id end, 1.6, 0.05, token) then cleared = true break end
+                end
+                if cleared then
+                    thrown += 1
+                    S.status = ("ปาแล้ว %d (%s)"):format(thrown, tostring(how))
+                    U.sleep((cfg.Throw.WINDUP or 0.4) + 1.2, token)
+                else
+                    why = "ปาไม่ออก (DurianHold ไม่หาย)"
+                    return
+                end
+                break
+            end
+
+            -- (2) กำลังสอย → รอ
+            if char:GetAttribute("DurianCutFruit") ~= nil then
+                drv.set(0, 0)
+                task.wait(0.15)
+                break
+            end
+
+            if char:GetAttribute("DurianGuardNear") then
+                drv.set(0, 0) -- มียามใกล้: ไม่ขยับ (ความหมายของ attr นี้ยังไม่ยืนยัน)
+                S.status = "มียามใกล้ต้น — หยุดนิ่งรอ"
+                task.wait(0.3)
+                break
+            end
+
+            -- (3) หาผลที่สอยได้
+            if U.now() >= scanAt then
+                fruits = scanFruits(sh, path)
+                scanAt = U.now() + 0.5
+            end
+            if #fruits == 0 then
+                why = (thrown > 0) and "สอยหมดแล้ว" or "ไม่มีผลที่สอยได้บนต้น"
+                return
+            end
+            local pos = hrp.Position
+            local reachable
+            for _, f in ipairs(fruits) do
+                if f.model.Parent and f.model:GetAttribute("ClimbCut") == nil and rules.canReach(path, pos, f.tip, false) then reachable = f break end
+            end
+
+            if reachable then
+                drv.set(0, 0)
+                circling = false
+                local safe, how = throwSafe(char, scfg)
+                if not safe then
+                    S.status = "รอผู้รับ/กระสอบ: " .. tostring(how)
+                    task.wait(0.5)
+                    break
+                end
+                local id = reachable.model.Name
+                S.status = ("สอย %s (%s)"):format(id, tostring(how))
+                local started = false
+                for attempt = 1, 3 do
+                    if actMethod == 3 then
+                        local b, bwhy = api.invoke("DurianClimb", 8, "CutBegin", id)
+                        if b and b.ok then
+                            local ct = type(b.data) == "table" and tonumber(b.data.cutTime) or rules.cutSeconds(1)
+                            U.sleep(ct + 0.05, token)
+                            local c, cwhy = api.invoke("DurianClimb", 8, "Cut", id)
+                            if not (c and c.ok) then fail("Cut:" .. tostring(c and c.key or cwhy)) end
+                            started = true
+                            break
+                        else
+                            fail("CutBegin:" .. tostring(b and b.key or bwhy))
+                            break
+                        end
+                    else
+                        pressAct(actMethod)
+                        if U.waitUntil(function() return char:GetAttribute("DurianCutFruit") ~= nil or char:GetAttribute("DurianHold") ~= nil end, 1.5, 0.05, token) then
+                            started = true
+                            break
+                        end
+                        actMethod += 1 -- ไม่ติด → วิธีถัดไป (CAS → VIM → remote ตรง)
+                        fail("ปุ่ม E วิธี " .. tostring(actMethod - 1) .. " ไม่ติด")
+                    end
+                end
+                if not started then
+                    ctx.target:block("durian:" .. tree.Name, scfg.blockSec)
+                    why = "สอยไม่ติด"
+                    return
+                end
+                -- รอให้ตัดจบ (ตัวเกมถือผลแล้วตั้ง DurianHold)
+                U.waitUntil(function() return char:GetAttribute("DurianHold") ~= nil or char:GetAttribute("DurianClimb") == nil end, (cfg.Cut.BASE + cfg.Cut.SIZE_EXTRA) + 3, 0.1, token)
+                break
+            end
+
+            -- (4) ยังไม่ถึง → เลื่อนหาผลที่ใกล้สุด
+            local best, bestScore
+            for _, f in ipairs(fruits) do
+                local ang = trunk.around(path, pos, f.tip)
+                local sMe = trunk.project(path, pos)
+                local score = math.abs(f.s - sMe) + ang * 0.05
+                if not bestScore or score < bestScore then best, bestScore = f, score end
+            end
+            local sMe = trunk.project(path, pos)
+            local wantS = best.s - 1.2 * path.k
+            local uz = 0
+            if sMe < wantS - 0.6 then uz = 1 elseif sMe > wantS + 0.6 then uz = -1 end
+            local ang = trunk.around(path, pos, best.tip)
+            local ux = 0
+            if ang > 22 then
+                if not circling then
+                    circling = true
+                    local cam = Workspace.CurrentCamera
+                    local out = trunk.outOf(path, trunk.sideOf(path, pos))
+                    circSign = cam and S.circleSign(path.up, out, cam.CFrame.RightVector) or 1
+                    errAt, errPrev = U.now(), ang
+                end
+                -- ทิศที่ต้องการ: θ ของผลเทียบเรา → ux = sign(dθ) × circSign × flip (flip เรียนรู้จากแนวโน้มมุม)
+                local dth = S.wrapDeg(trunk.sideOf(path, best.tip) - trunk.sideOf(path, pos))
+                ux = (dth >= 0 and 1 or -1) * circSign * flip
+                if U.now() - errAt > 0.7 then
+                    if errPrev and ang > errPrev + 4 then flip = -flip end
+                    errAt, errPrev = U.now(), ang
+                end
+            else
+                circling = false
+            end
+            drv.set(ux, uz)
+            S.status = ("ปีน %s · ผล %d · s=%.1f→%.1f · มุม %.0f° · สอย/ปา %d"):format(tree.Name, #fruits, sMe, wantS, ang, thrown)
+
+            -- ติดนิ่งนานเกิน → เลิก
+            if lastS and math.abs(sMe - lastS) < 0.02 and ux == 0 and uz ~= 0 then
+                if U.now() - stallAt > 8 then why = "ปีนไม่ขยับ (Humanoid:Move อาจไม่ถูกอ่าน)" return end
+            else
+                stallAt = U.now()
+            end
+            lastS = sMe
+            task.wait(0.08)
+          until true
+        end
+    end)
+    if not ok then why = "ผิดพลาด: " .. tostring(err) end
+
+    -- ลงจากต้น: กด S ให้เกมลงเอง (client เรียก End ตอนถึงพื้น) · เกิน 30 วิค่อยเรียก End ตรง
+    drv.set(0, -1)
+    local t1 = U.now()
+    while U.now() - t1 < 30 and not token.cancelled and char:GetAttribute("DurianClimb") ~= nil do
+        if char:GetAttribute("DurianHold") ~= nil then
+            -- ยังถือผลอยู่ตอนลง: ไม่ปา (ไม่รู้ว่าปลอดภัย) ปล่อยให้เกมจัดการตอนจบ
+            break
+        end
+        task.wait(0.2)
+    end
+    drv.stop()
+    if char:GetAttribute("DurianClimb") ~= nil then
+        api.invoke("DurianClimb", 8, "End")
+        why = why .. " · ลงเองไม่ถึง → เรียก End ตรง"
+    end
+    if #fails > 0 then why = why .. " · " .. table.concat(fails, " | ", math.max(1, #fails - 2), #fails) end
+    return thrown, why
+end
+
+function S.cycle(ctx, token)
+    local api, scfg = ctx.api, ctx.cfg(S.id)
+    local sh, swhy = shared()
+    if not sh then return { ok = false, msg = swhy } end
+    local char = api.char()
+    if not char then return { ok = false, msg = "ไม่มีตัวละคร" } end
+    local safe, how = throwSafe(char, scfg)
+    if not safe then
+        S.status = how
+        return { ok = true, idle = true, msg = how, wait = 10 }
+    end
+    local list = spots(sh, scfg.minFruit)
+    if #list == 0 then return { ok = true, idle = true, msg = "ไม่มีต้นที่พร้อมปีน (FruitCount>0 และ prompt เปิด)", wait = 12 } end
+    local prompts, treeOf = {}, {}
+    for _, e in ipairs(list) do
+        prompts[#prompts + 1] = e.prompt
+        treeOf[e.prompt] = e.tree
+    end
+    local cands = C.candidates(prompts, function(p) return "durian:" .. treeOf[p].Name end, function(p) return tonumber(treeOf[p]:GetAttribute("FruitCount")) or 0 end, api)
+    local t = ctx.target:pick(S.id, cands, api.pos(), scfg.maxDistance)
+    if not t then return { ok = true, idle = true, msg = "ไม่มีต้นในระยะ", wait = 8 } end
+    local prompt, tree = t.ref, treeOf[t.ref]
+
+    local hum = api.hum()
+    if hum and char:FindFirstChildOfClass("Tool") then pcall(function() hum:UnequipTools() end) end
+    S.status = "ไปที่ต้น " .. tree.Name
+    local okM, whyM = ctx.path:approachPrompt(prompt, token, 45)
+    if not okM then ctx.target:block(t.key, scfg.blockSec) return { ok = false, msg = "ไปไม่ถึง: " .. tostring(whyM) } end
+
+    local r = C.usePromptVerified(ctx, token, prompt, function() return char:GetAttribute("DurianClimb") == true end, {
+        verifyTimeout = 6, okMsg = "เริ่มปีน " .. tree.Name,
+        failMsg = "กดแล้วแต่เซิร์ฟเวอร์ไม่ตั้ง DurianClimb (ไกลเกิน/มือไม่ว่าง/cooldown/ต้นถูกจอง?)",
+    })
+    if not r.ok then ctx.target:block(t.key, scfg.blockSec) return r end
+
+    -- ตัวเกมฝั่ง client ต้องเริ่มเซสชันปีน (สร้าง Attachment "DurianClimbAtt" ที่ HumanoidRootPart) ไม่งั้นจะเรียก End เองใน 1.5 วิ
+    local hrp = api.hrp()
+    local began = hrp and U.waitUntil(function() return hrp:FindFirstChild("DurianClimbAtt") ~= nil end, 4, 0.1, token)
+    if not began then
+        api.invoke("DurianClimb", 8, "End")
+        ctx.target:block(t.key, scfg.blockSec)
+        return { ok = false, msg = "server ให้ปีนแล้วแต่ client เกมไม่เริ่มเซสชัน (ไม่เจอ DurianClimbAtt)" }
+    end
+
+    local thrown, why = run(ctx, token, sh, tree, scfg)
+    S.status = ("ต้น %s · สอย/ปาสำเร็จ %d · %s"):format(tree.Name, thrown, why)
+    if thrown == 0 then
+        ctx.target:block(t.key, scfg.blockSec)
+        return { ok = false, msg = S.status }
+    end
+    return { ok = true, msg = S.status, gained = { durian_thrown = thrown }, wait = 3 }
+end
+
+return S
+end
 __MODS['Automation/AutoDurianHarvest'] = function(...)
 -- Automation/AutoDurianHarvest: ติดตามทุเรียนบนต้น + ทุเรียนยักษ์ · แจ้งเตือนเมื่อมีลูกใหญ่ · เก็บลูกที่หล่นพื้น
 -- ข้อมูลยืนยัน: Workspace.OrchardFruit.<Dxxxx> attrs {TreeType="Durian", SizeKey=FRUIT_SIZE_*, Mutation, Tip}
 --               Map.Vegetation.Durian.Durian_Giant attrs {FruitCount, OwnSeason} tags[GiantDurian, HarvestTree]
--- การปีน/สอย (DurianClimb + SackCatch) ยังไม่เห็น args → ไม่ทำส่วนนั้น (GameData.MISSING.DurianClimbArgs)
+-- การปีน/สอย อยู่ที่ Automation/AutoDurianClimb (v4.3) · โมดูลนี้ทำแค่ติดตาม + เก็บผลที่หล่นพื้น
 -- ลูกที่หล่นพื้น (OrchardDropped TreeType=Durian) เก็บด้วย prompt "เก็บ" ผ่าน AutoHarvest เดียวกัน
 local req = ...
 local U = req("Core/Util")
@@ -337,6 +1384,8 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 -- ผู้ใช้ตอบ (2026-11-30): ในเกมมีการปลูกทุเรียนจริง แต่ยังไม่ได้ dump → ระบบรอข้อมูล (available = false)
+-- v4.4.2 (dump durian_plant 08:03): grep Plant เจอเฉพาะระบบสวนผัก (Garden.*: GardenAction Plant/PlantKept/Harvest/Uproot กับ plant id พืชผัก) · grep Sapling/Seedling/PlantTree = 0 ตัว · Workspace.OrchardPlots ไม่มี · คำว่า Durian ไม่อยู่ในโมดูล Garden เลย
+--   ต้นทุเรียนในซอร์สเป็นต้นของสวน Orchard (tag HarvestTree · Types.Durian.activeTrees=20 · ผู้เล่นไม่ได้ปลูก) → ไม่มีโค้ดปลูกทุเรียนฝั่ง client ให้ทำตาม · ระบบนี้จึงยังปิด (ไม่เดา remote/args)
 -- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
     id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
@@ -359,7 +1408,7 @@ function S.plotPrompts()
     return out
 end
 
-S.WAITING_FOR = "Spy ตอนปลูกทุเรียน 1 ต้น (remote + args) และ Workspace ของจุดปลูก/เมล็ด"
+S.WAITING_FOR = "dump 08:03 ไม่พบโค้ดปลูกทุเรียนฝั่ง client (มีแต่ปลูกผักใน Garden) · ถ้าในเกมปลูกทุเรียนได้จริง: เปิด Spy แล้วปลูก 1 ต้นด้วยมือ (ส่งล็อกที่มี remote + args) หรือกดปุ่ม \"ดูร้านเมล็ด\" ดูว่ามี id ทุเรียนในรายการเมล็ดหรือไม่ — ถ้ามี ใช้ Auto Garden กับ id นั้นได้เลย"
 
 function S.available(ctx)
     return false, "รอข้อมูลการปลูกทุเรียน: " .. S.WAITING_FOR
@@ -510,21 +1559,21 @@ end
 __MODS['Automation/AutoFishing'] = function(...)
 -- Automation/AutoFishing: โยน → รอปลากิน → ตีเบ็ด → สู้ปลา → ยืนยันผล
 -- ยืนยันจาก Spy: FishCharge(true) · CastLine(power, flatDir) · FishingEvent Bite{castId,window} · HookFish(castId) · MinigameResult(...)
--- ส่วนสู้ปลา (MinigameResult) ต้องมี FightSolver ที่สร้าง input ตามกติกาของ server — ยังไม่มี (GameData.MISSING.FishFightSolver)
--- ระบบจึงเริ่มไม่ได้จนกว่าจะใส่ solver · ปุ่ม "ทดสอบโยนเบ็ด" ใช้ตรวจขั้นโยน/ปลากินได้โดยไม่ตีเบ็ด
+-- สู้ปลา: Automation/ReelSolver (จำลองด้วย ReelSim ของเกม + replay ตรวจก่อนส่ง) · ยังไม่ยืนยันกับ server จริง
 local req = ...
 local U = req("Core/Util")
 local D = req("Core/GameData")
 local C = req("Automation/Common")
+local Reel = req("Automation/ReelSolver")
 
 local S = {
     id = "fishing", name = "Auto Fishing (ตกปลา)", category = "sea", order = 2,
     locks = { "character", "rod" }, interval = 0.6, cycleTimeout = 120, supportsPause = true,
-    defaults = { power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0 },
+    defaults = { power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true },
     status = "-",
 }
 
-S.solver = nil -- function(ctx, castId, params, token) -> success:boolean, inputs:{number}, frames:number
+S.solver = Reel.makeSolver() -- function(ctx, castId, params, token) -> success:boolean, inputs:{number}, frames:number
 
 function S.setSolver(fn) S.solver = fn end
 
@@ -568,9 +1617,9 @@ function S.available(ctx)
         local ok, why = ctx.api.resolve(n)
         if not ok then return false, why end
     end
-    if type(S.solver) ~= "function" then
-        return false, "ยังไม่มี FightSolver: " .. D.MISSING.FishFightSolver.need
-    end
+    if type(S.solver) ~= "function" then return false, "ไม่มี FightSolver" end
+    local R, why = Reel.loadSim()
+    if not R then return false, why end
     return true
 end
 
@@ -593,7 +1642,10 @@ function S.cycle(ctx, token)
     end
     local c, why = S.castOnce(ctx, token, cfg)
     if not c then return { ok = false, msg = why } end
-    if c.kind ~= "Bite" then return { ok = true, msg = "ไม่มีปลากิน (" .. c.kind .. ")", wait = 0.5 } end
+    if c.kind ~= "Bite" then
+        if c.kind == "timeout" and cfg.cancelOnTimeout then api.invoke("CancelCast", 5) end
+        return { ok = true, msg = "ไม่มีปลากิน (" .. c.kind .. ")", wait = 0.5 }
+    end
     local hook, whyH = api.invoke("HookFish", 5, c.castId)
     if not hook then return { ok = false, msg = "HookFish: " .. tostring(whyH) } end
     if not hook.ok then return { ok = true, msg = "ตีเบ็ดไม่ทัน: " .. tostring(hook.key), wait = 0.5 } end
@@ -608,7 +1660,7 @@ function S.cycle(ctx, token)
         local f = res.args and res.args.fish or {}
         return { ok = true, msg = ("ได้ %s %.2f kg (%s)"):format(tostring(f.species), tonumber(f.weightKg) or 0, tostring(f.mutation)), gained = { fish = 1 }, wait = 0.6 }
     end
-    return { ok = true, msg = "ปลาหลุด: " .. tostring(res.key), wait = 0.6 }
+    return { ok = true, msg = "ปลาหลุด: " .. tostring(res.key) .. " · " .. tostring(Reel.lastInfo), wait = 0.6 }
 end
 
 -- ปุ่มทดสอบ: โยน 1 ครั้ง รอปลากิน แล้วไม่ตีเบ็ด (ปลาหลุดเองตามเวลา) · ใช้ยืนยันเส้นทางโยน/Bite บน build ปัจจุบัน
@@ -617,6 +1669,135 @@ function S.testCast(ctx)
     local c, why = S.castOnce(ctx, token, ctx.cfg(S.id))
     if not c then return false, why end
     return true, ("castId %d · ผล %s · โซน %s"):format(c.castId, c.kind, tostring(c.cast and c.cast.zone))
+end
+
+return S
+end
+__MODS['Automation/AutoGarden'] = function(...)
+-- Automation/AutoGarden: สวนผักบนแพ (ปลูก / เก็บ / ถอน) ผ่าน GardenAction
+-- ที่มา (ซอร์ส Garden.GardenPrompts): GardenAction("Plant", spot, seedId) · ("PlantKept", spot, keptId) · ("Harvest", spot) · ("Uproot", spot)
+-- สถานะแปลง = attribute Stage ของ Spot_N (nil=ว่าง · "Stage3"=สุก · "Old"=แก่/ถอน) · หาแปลงของเรา = MyGardenPrompts.GardenPrompt_N จับคู่ตำแหน่งกับ Spot_N (+0,1.2,0)
+-- ยังไม่ยืนยัน: รูปร่างของ seeds ใน GardenSync (ใช้เดา id/จำนวน) → ตั้ง seedId เองได้ (ปุ่ม "ดูเมล็ดที่มี")
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local S = {
+    id = "garden", name = "Auto Garden (สวนผัก)", category = "land", order = 6,
+    locks = { "character" }, interval = 1.5, cycleTimeout = 60, supportsPause = true,
+    defaults = { plant = true, harvest = true, uproot = true, seedId = "", blockSec = 60 },
+    status = "-",
+}
+
+local gardenCache
+local function findSpot(promptPart, idx)
+    local plots = game:GetService("Workspace"):FindFirstChild("Map")
+    plots = plots and plots:FindFirstChild("Plots")
+    if not plots then return nil end
+    local want = promptPart.Position - Vector3.new(0, 1.2, 0)
+    local function check(garden)
+        local spots = garden and garden:FindFirstChild("Spots")
+        local sp = spots and spots:FindFirstChild("Spot_" .. idx)
+        if sp and sp:IsA("BasePart") and (sp.Position - want).Magnitude < 0.6 then return sp end
+    end
+    if gardenCache and gardenCache.Parent then
+        local r = check(gardenCache)
+        if r then return r end
+    end
+    for _, plot in ipairs(plots:GetChildren()) do
+        local raft = plot:FindFirstChild("Raft")
+        local g = raft and raft:FindFirstChild("Garden")
+        local r = check(g)
+        if r then gardenCache = g return r end
+    end
+    return nil
+end
+
+-- คืนรายการ { idx, part(prompt), spot, stage }
+function S.spots()
+    local out = {}
+    local f = game:GetService("Workspace"):FindFirstChild("MyGardenPrompts")
+    if not f then return out end
+    for _, part in ipairs(f:GetChildren()) do
+        local idx = tonumber(tostring(part.Name):match("^GardenPrompt_(%d+)$"))
+        if idx and part:IsA("BasePart") then
+            local sp = findSpot(part, idx)
+            if sp then out[#out + 1] = { idx = idx, part = part, spot = sp, stage = sp:GetAttribute("Stage") } end
+        end
+    end
+    return out
+end
+
+-- บริสุทธิ์: เดาเมล็ดจาก snapshot (array ของ {id,count} หรือ map id->count) · คืน id หรือ nil
+function S.pickSeed(seeds)
+    if type(seeds) ~= "table" then return nil end
+    for k, v in pairs(seeds) do
+        if type(v) == "number" and v > 0 and type(k) == "string" then return k end
+        if type(v) == "table" then
+            local id = v.id or v.seedId or v.plant
+            local n = tonumber(v.count or v.n or v.left or v.qty) or 1
+            if type(id) == "string" and n > 0 then return id end
+        end
+    end
+    return nil
+end
+
+function S.seedsText(ctx)
+    local g = ctx.api.garden
+    if not g then return "ยังไม่มี GardenSync" end
+    local parts = {}
+    for k, v in pairs(g.seeds or {}) do
+        parts[#parts + 1] = tostring(k) .. "=" .. (type(v) == "table" and ("{" .. tostring(v.id or v.seedId or "?") .. " x" .. tostring(v.count or v.n or "?") .. "}") or tostring(v))
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "เมล็ดว่าง"
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    if not game:GetService("Workspace"):FindFirstChild("MyGardenPrompts") then return false, "ไม่พบ MyGardenPrompts (ยังไม่มีสวน?)", 30 end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local api = ctx.api
+    local cands = {}
+    local seed
+    for _, s in ipairs(S.spots()) do
+        local action
+        if s.stage == "Stage3" and cfg.harvest then action = "Harvest"
+        elseif s.stage == "Old" and cfg.uproot then action = "Uproot"
+        elseif s.stage == nil and cfg.plant then action = "Plant" end
+        if action == "Plant" then
+            seed = seed or ((cfg.seedId or "") ~= "" and cfg.seedId or S.pickSeed(api.garden and api.garden.seeds))
+            if not seed then action = nil end
+        end
+        if action then
+            cands[#cands + 1] = { key = ("spot:%d:%s"):format(s.idx, action), pos = s.part.Position, ref = { idx = s.idx, action = action, part = s.part },
+                priority = (action == "Harvest") and 3 or (action == "Uproot" and 2 or 1) }
+        end
+    end
+    if #cands == 0 then
+        S.status = "ไม่มีแปลงให้ทำ · เมล็ด: " .. S.seedsText(ctx)
+        return { ok = true, idle = true, msg = S.status, wait = 8 }
+    end
+    local t = ctx.target:pick(S.id, cands, api.pos())
+    if not t then return { ok = true, idle = true, msg = "ไม่มีเป้า", wait = 5 } end
+    local r = t.ref
+    S.status = ("แปลง %d: %s"):format(r.idx, r.action)
+    local okM, whyM = ctx.path:moveTo(r.part.Position, token, { arrive = 5, timeout = 40 })
+    if not okM then ctx.target:block(t.key, cfg.blockSec) return { ok = false, msg = "ไปไม่ถึงแปลง: " .. tostring(whyM) } end
+    local res, why
+    if r.action == "Plant" then res, why = api.invoke("GardenAction", 8, "Plant", r.idx, seed)
+    else res, why = api.invoke("GardenAction", 8, r.action, r.idx, nil) end
+    if not res then return { ok = false, msg = "GardenAction: " .. tostring(why) } end
+    if not res.ok then
+        ctx.target:block(t.key, cfg.blockSec)
+        return { ok = false, msg = ("%s แปลง %d ไม่สำเร็จ: %s"):format(r.action, r.idx, tostring(res.key)) }
+    end
+    local gained = r.action == "Harvest" and { produce = 1 } or nil
+    return { ok = true, msg = ("%s แปลง %d สำเร็จ (%s)"):format(r.action, r.idx, tostring(res.key)), gained = gained, wait = 0.6 }
 end
 
 return S
@@ -683,67 +1864,256 @@ end
 return S
 end
 __MODS['Automation/AutoLatexCollection'] = function(...)
--- Automation/AutoLatexCollection: เคาะขี้ยางจากถ้วย (LatexPrompt "เคาะขี้ยาง" · hold 2 วิ · ระยะ 5)
--- ที่อยู่: Workspace.OrchardFruit.<Dxxxx TreeType=Rubber>.PromptSpot.LatexPrompt (Workspace_07 / GameMap)
+-- Automation/AutoLatexCollection: เคาะขี้ยางจากถ้วยในสวน (ระบบ Orchard · คนละระบบกับงานกรีดยางรายวัน = Auto Rubber Tapping)
+-- ที่มา: PlayerScripts.Orchard.RubberCups + ReplicatedStorage.Shared.Config.Orchard (dump 2026-12-01 07:34 · PlaceVersion 1653)
+-- เงื่อนไขที่เกมเช็ก (RubberCups.cupState): attr ผู้เล่น Job == nil · ถือ Tool HarvestTool="Can" · Carrying == nil · ไม่นั่ง VehicleSeat · ไม่ถือปลา · Cups < Types.Rubber.can.capacity
+-- flow: StartCut(Dxxxx) → รอ ≥ max(prompt.HoldDuration, cut.max × Cutting.MIN_TIME_FACTOR) → FinishCut(Dxxxx) · server ยกเลิกเองจะส่ง OrchardEvent("CutCancelled")
+-- เวลา/ระยะทั้งหมดอ่านจาก Config.Orchard ตอนรัน (ไม่ hardcode) · อ่านไม่ได้ = ระบบหยุดและบอกเหตุผล
+-- ยังไม่เคยรันในเกม · ขั้น "เทกระป๋องที่เต็มลงตะกร้า" ยังขาดข้อมูล (Orchard.Prompts ไม่อยู่ใน dump) → ใช้พรีเซ็ต dump "กรีดยาง (มินิเกม/เทกระป๋อง)"
 local req = ...
 local U = req("Core/Util")
 local C = req("Automation/Common")
 
+local RS = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local function sharedModule(...)
+    local node = RS:FindFirstChild("Shared")
+    for _, part in ipairs({ ... }) do
+        node = node and node:FindFirstChild(part)
+    end
+    if not (node and node:IsA("ModuleScript")) then return nil end
+    local ok, v = pcall(require, node)
+    if ok and type(v) == "table" then return v end
+    return nil
+end
+
 local S = {
-    id = "latex", name = "Auto Latex Collection (เก็บขี้ยาง)", category = "land", order = 8,
-    locks = { "character" }, interval = 1, cycleTimeout = 75, supportsPause = true,
-    defaults = { maxDistance = 600, blockSec = 60 },
+    id = "latex", name = "Auto Latex Collection (เคาะขี้ยางจากถ้วย)", category = "land", order = 8,
+    locks = { "character" }, interval = 1, cycleTimeout = 90, supportsPause = true,
+    defaults = { maxDistance = 600, blockSec = 60, holdJitter = 0.4, autoEquipCan = true },
     status = "-",
-    noProgress = 0,
+    WAITING_FOR = "ขั้นเทกระป๋องเต็มลงตะกร้า: dump Orchard.Prompts/BasketRig (พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\")",
 }
 
-function S.prompts()
+-- บริสุทธิ์: เวลาถือ = max(hold ของ prompt, เวลาขั้นต่ำของ server) + 0.15 + สุ่ม · ไม่เกิน STALE_AFTER - 1 (ถ้าฐานเกินอยู่แล้วใช้ฐาน)
+function S.holdTime(promptHold, minTime, stale, jitter, rnd)
+    local base = math.max(tonumber(promptHold) or 0, tonumber(minTime) or 0) + 0.15
+    local extra = math.max(0, tonumber(jitter) or 0) * (rnd or 0)
+    local limit = (tonumber(stale) or 6) - 1
+    return math.min(base + extra, math.max(base, limit))
+end
+
+-- อ่านค่าจากเกม: คืน table หรือ nil, เหตุผล
+function S.timings()
+    local O = sharedModule("Config", "Orchard")
+    if not O then return nil, "อ่าน ReplicatedStorage.Shared.Config.Orchard ไม่ได้" end
+    local rub = type(O.Types) == "table" and O.Types.Rubber or nil
+    local cut = O.Cutting
+    if type(rub) ~= "table" or type(rub.cut) ~= "table" or type(cut) ~= "table" then
+        return nil, "Config.Orchard ไม่มี Types.Rubber.cut หรือ Cutting (build เปลี่ยน?)"
+    end
+    local cutSec = tonumber(rub.cut.max) or tonumber(rub.cut.base)
+    if not cutSec then return nil, "ไม่มี Types.Rubber.cut.max/base" end
+    return {
+        minTime = cutSec * (tonumber(cut.MIN_TIME_FACTOR) or 1),
+        stale = tonumber(cut.STALE_AFTER) or 6,
+        moveCancel = tonumber(cut.MOVE_CANCEL) or 3.5,
+        capacity = type(rub.can) == "table" and tonumber(rub.can.capacity) or nil,
+        sight = cut.SIGHT_CHECK == true,
+        promptName = type(O.CUP_PROMPT_NAME) == "string" and O.CUP_PROMPT_NAME or "LatexPrompt",
+    }
+end
+
+function S.prompts(name)
     local out = {}
-    local f = game:GetService("Workspace"):FindFirstChild("OrchardFruit")
+    local f = Workspace:FindFirstChild("OrchardFruit")
     if not f then return out end
-    for _, m in ipairs(f:GetChildren()) do
-        if m:GetAttribute("TreeType") == "Rubber" then
-            local ps = m:FindFirstChild("PromptSpot")
-            local p = ps and ps:FindFirstChild("LatexPrompt")
-            if p and p:IsA("ProximityPrompt") and p.Enabled then out[#out + 1] = p end
-        end
+    for _, d in ipairs(f:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d.Name == name then out[#out + 1] = d end
     end
     return out
+end
+
+local function findCan(lp)
+    for _, holder in ipairs({ lp.Character, lp:FindFirstChildOfClass("Backpack") }) do
+        if holder then
+            for _, t in ipairs(holder:GetChildren()) do
+                if t:IsA("Tool") and t:GetAttribute("HarvestTool") == "Can" then return t end
+            end
+        end
+    end
+    return nil
+end
+
+local function handsWhy(lp, char)
+    if lp:GetAttribute("Job") ~= nil then
+        return "กำลังทำงานอยู่ (Job=" .. tostring(lp:GetAttribute("Job")) .. ") เกมปิดปุ่มเคาะถ้วยสวนตอนมี Job · ใช้ Auto Rubber Tapping หรือเลิกงานก่อน"
+    end
+    if char and char:FindFirstChild("HeldFish") then return "ถือปลาอยู่ (HELD_BUSY)" end
+    if lp:GetAttribute("Carrying") ~= nil then return "ถืออย่างอื่นอยู่ (Carrying=" .. tostring(lp:GetAttribute("Carrying")) .. ")" end
+    return nil
+end
+
+local function cupsText(can, cap)
+    return ("Cups=%s/%s"):format(tostring(can and can:GetAttribute("Cups") or "?"), tostring(cap or "?"))
 end
 
 function S.check(ctx)
     local ok, why, w = C.alive(ctx)
     if not ok then return ok, why, w end
-    if not game:GetService("Workspace"):FindFirstChild("OrchardFruit") then return false, "ไม่พบ Workspace.OrchardFruit", 10 end
-    if #S.prompts() == 0 then return false, "ยังไม่มีถ้วยยางพร้อมเคาะ", 8 end
+    local t, tWhy = S.timings()
+    if not t then return false, tWhy, 15 end
+    if not Workspace:FindFirstChild("OrchardFruit") then return false, "ไม่พบ Workspace.OrchardFruit", 10 end
+    local lp = Players.LocalPlayer
+    local hw = handsWhy(lp, ctx.api.char())
+    if hw then return false, hw, 8 end
+    local can = findCan(lp)
+    if not can then return false, "ไม่มี Rubber Can (Tool ที่มี attr HarvestTool=Can) ใน Backpack/ตัวละคร", 10 end
+    if t.capacity and (tonumber(can:GetAttribute("Cups")) or 0) >= t.capacity then
+        return false, "กระป๋องเต็ม (" .. cupsText(can, t.capacity) .. ") ต้องเทลงตะกร้ารถก่อน · ขั้นเทยังขาดข้อมูล (ดู WAITING_FOR)", 10
+    end
+    if #S.prompts(t.promptName) == 0 then return false, "ยังไม่มีถ้วยยาง (" .. t.promptName .. ") ใน OrchardFruit", 8 end
     return true
 end
 
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
-    local cands = C.candidates(S.prompts(), function(p) return "latex:" .. p.Parent.Parent.Name end, nil, ctx.api)
-    local t = ctx.target:pick(S.id, cands, ctx.api.pos(), cfg.maxDistance)
-    if not t then return { ok = true, idle = true, msg = "ไม่มีถ้วยในระยะ", wait = 5 } end
-    S.status = ("ไปถ้วย %s (%.0f stud)"):format(t.key, t.dist)
-    local model = t.ref.Parent and t.ref.Parent.Parent
-    local before = U.now()
-    local r = C.usePromptVerified(ctx, token, t.ref, function()
-        return model == nil or model.Parent == nil or not t.ref.Enabled or t.ref.Parent == nil
-    end, { verifyTimeout = 6, okMsg = "เคาะขี้ยางแล้ว", failMsg = "กดแล้วแต่ถ้วยยังพร้อม (คลังอาจเต็ม หรือเกมปฏิเสธ)" })
-    -- ยังไม่รู้ key ของ Notify ตอนคลังขี้ยางเต็ม → รายงาน key จริงที่มีคำว่า FULL ซึ่ง server ส่งมาหลังกด
-    for i = #ctx.api.notifies, 1, -1 do
-        local n = ctx.api.notifies[i]
-        if n.at < before then break end
-        if n.key:find("FULL", 1, true) then
-            ctx.notify("Warning", S.name, "เกมแจ้ง: " .. n.key, { category = "resource", dedupe = "latex:" .. n.key })
-            break
+    local api = ctx.api
+    local lp = Players.LocalPlayer
+    local t, tWhy = S.timings()
+    if not t then return { ok = false, msg = tWhy, wait = 15 } end
+    local can = findCan(lp)
+    if not can then return { ok = false, msg = "ไม่มี Rubber Can", wait = 10 } end
+
+    -- ถือกระป๋อง (เกมต้องการ Tool ที่ถืออยู่ในมือ)
+    if can.Parent ~= api.char() then
+        if cfg.autoEquipCan == false then return { ok = false, msg = "ต้องถือ Rubber Can ก่อน (autoEquipCan ปิดอยู่)", wait = 5 } end
+        local hum = api.hum()
+        if not hum then return { ok = false, msg = "รอตัวละคร", wait = 2 } end
+        pcall(function() hum:EquipTool(can) end)
+        if not U.waitUntil(function() return can.Parent == api.char() end, 3, 0.1, token) then
+            return { ok = false, msg = "ถือ Rubber Can ไม่สำเร็จ", wait = 3 }
+        end
+        task.wait(0.4) -- ให้ลูปของเกมอัปเดต Why/Busy ตามสถานะใหม่
+    end
+    if t.capacity and (tonumber(can:GetAttribute("Cups")) or 0) >= t.capacity then
+        return { ok = true, idle = true, msg = "กระป๋องเต็ม (" .. cupsText(can, t.capacity) .. ") รอเทลงตะกร้า", wait = 10 }
+    end
+    local hw = handsWhy(lp, api.char())
+    if hw then return { ok = false, msg = hw, wait = 8 } end
+
+    local cands = C.candidates(S.prompts(t.promptName), function(p)
+        local m = p.Parent and p.Parent.Parent
+        return "latex:" .. tostring(m and m.Name)
+    end, nil, api)
+    local pick = ctx.target:pick(S.id, cands, api.pos(), cfg.maxDistance)
+    if not pick then return { ok = true, idle = true, msg = "ไม่มีถ้วยในระยะ", wait = 5 } end
+    local prompt = pick.ref
+    local model = prompt.Parent and prompt.Parent.Parent
+    if not model then return { ok = false, msg = "ถ้วยหายไป" } end
+    local id = model.Name
+    S.status = ("ไปถ้วย %s (%.0f stud)"):format(id, pick.dist or 0)
+    local okM, whyM = ctx.path:approachPrompt(prompt, token, 45)
+    if not okM then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return { ok = false, msg = "ไปไม่ถึง: " .. tostring(whyM) }
+    end
+    task.wait(0.3)
+
+    local hum = api.hum()
+    if hum and hum.SeatPart and hum.SeatPart:IsA("VehicleSeat") then
+        return { ok = false, msg = "ยังนั่งยานพาหนะอยู่ (VEHICLE_GET_OFF_FIRST)", wait = 3 }
+    end
+    local pp, me = api.promptPos(prompt), api.pos()
+    if not pp or not me then return { ok = false, msg = "ไม่มีตำแหน่ง" } end
+    if (pp - me).Magnitude > prompt.MaxActivationDistance + 0.5 then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return { ok = false, msg = ("ยังไกลถ้วย %.1f/%.0f stud"):format((pp - me).Magnitude, prompt.MaxActivationDistance) }
+    end
+    local busy = prompt:GetAttribute("Busy")
+    if busy then
+        if tostring(busy):find("FULL", 1, true) then
+            return { ok = true, idle = true, msg = "กระป๋องเต็ม (Busy=" .. tostring(busy) .. ")", wait = 10 }
+        end
+        return { ok = false, msg = "เกมไม่ให้เคาะ (Busy=" .. tostring(busy) .. ")", wait = 5 }
+    end
+    local why = prompt:GetAttribute("Why")
+    if type(why) == "string" and why ~= "" then
+        return { ok = false, msg = "เกมไม่ให้เคาะ (Why=" .. why .. ")", wait = 5 }
+    end
+    if t.sight then
+        local sight = sharedModule("OrchardSight")
+        if sight and type(sight.blocked) == "function" then
+            local okS, blocked = pcall(sight.blocked, api.char(), pp)
+            if okS and blocked then
+                ctx.target:block(pick.key, cfg.blockSec)
+                return { ok = false, msg = "ถ้วยถูกบังสายตา (OrchardSight.blocked) ข้ามไปก่อน" }
+            end
         end
     end
-    if not r.ok then
-        ctx.target:block(t.key, cfg.blockSec)
-        return r
+
+    local cancelled = false
+    local re = api.resolve("OrchardEvent")
+    local conn = re and re.OnClientEvent:Connect(function(kind, info)
+        if kind == "CutCancelled" then
+            cancelled = (type(info) == "table" and info.key) or true
+        end
+    end)
+    local function done(res)
+        if conn then conn:Disconnect() end
+        return res
     end
-    return { ok = true, msg = r.msg, gained = { latex = 1 }, wait = 0.3 }
+
+    local startPos = api.pos()
+    local cupsBefore = tonumber(can:GetAttribute("Cups")) or 0
+    local s, whyS = api.invoke("StartCut", 8, id)
+    if not s then return done({ ok = false, msg = "StartCut: " .. tostring(whyS) }) end
+    if not s.ok then
+        local k = tostring(s.key)
+        if k:find("FULL", 1, true) then return done({ ok = true, idle = true, msg = "กระป๋องเต็ม (" .. k .. ")", wait = 10 }) end
+        ctx.target:block(pick.key, cfg.blockSec)
+        return done({ ok = false, msg = "StartCut ไม่สำเร็จ: " .. k })
+    end
+
+    local hold = S.holdTime(prompt.HoldDuration, t.minTime, t.stale, cfg.holdJitter, math.random())
+    S.status = ("กำลังเคาะ %s (%.1f วิ)"):format(id, hold)
+    local drift = false
+    U.waitUntil(function()
+        if cancelled then return true end
+        local now = api.pos()
+        if startPos and now and (now - startPos).Magnitude > t.moveCancel - 0.5 then
+            drift = true
+            return true
+        end
+        return false
+    end, hold, 0.05, token)
+    if token.cancelled or drift then
+        api.invoke("CancelCut", 5)
+        return done({ ok = false, msg = drift and "ตัวละครขยับเกิน MOVE_CANCEL ระหว่างเคาะ — ยกเลิก" or "cancelled" })
+    end
+    if cancelled then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return done({ ok = false, msg = "server ยกเลิกการเคาะ: " .. tostring(cancelled) })
+    end
+
+    local f, whyF = api.invoke("FinishCut", 8, id)
+    if not f then return done({ ok = false, msg = "FinishCut: " .. tostring(whyF) }) end
+    if not f.ok then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return done({ ok = false, msg = "FinishCut ไม่สำเร็จ: " .. tostring(f.key) })
+    end
+    local cupsAfter = tonumber(can:GetAttribute("Cups")) or cupsBefore
+    if t.capacity and cupsAfter >= t.capacity then
+        ctx.notify("Warning", S.name, "กระป๋องเต็ม (" .. cupsText(can, t.capacity) .. ") ต้องเทลงตะกร้า", { category = "resource", dedupe = "latex:full" })
+    end
+    return done({
+        ok = true,
+        msg = ("เคาะขี้ยางแล้ว (%s) Cups %d→%d"):format(tostring(f.key), cupsBefore, cupsAfter),
+        gained = { latex = 1 },
+        wait = 0.4 + math.random() * 0.5,
+    })
 end
 
 return S
@@ -874,45 +2244,108 @@ end
 return S
 end
 __MODS['Automation/AutoRubberTapping'] = function(...)
--- Automation/AutoRubberTapping: งานกรีดยาง
--- ยืนยันแล้ว: prompt สมัครงาน "สมัครกรีดยาง ฿2,400/วัน" (Workspace.RubberJob.RubberJobDesk.RubberJobPrompt hold 0.5 ระยะ 8)
---             ต้นยาง tags[HarvestTree] attrs{Kind="rubber", OrchardId="Garden_Rubber", FruitCount} · ถ้วย Visual.LatexCup/CupLump
--- ยังไม่รู้: ขั้นกรีด (RubberJob remote + มินิเกม Orchard.TapMini) → GameData.MISSING.RubberTapFlow
--- ระบบนี้จึง: สมัครงานให้ (ถ้าเปิด) · ติดตามต้นยาง/ถ้วย · แสดงสถานะ · ส่วนกรีดจะรอข้อมูลจาก Spy
+-- Automation/AutoRubberTapping: งานกรีดยางรายวัน (RubberJob)
+-- ที่มา: PlayerScripts.RubberJobClient + ReplicatedStorage.Shared.Config.RubberJob + Config.Orchard (dump 2026-12-01 07:34 · PlaceVersion 1653)
+-- สมัคร: ProximityPrompt Workspace.RubberJob.RubberJobDesk.RubberJobPrompt (hold 0.5) → attr ผู้เล่น Job == Config.RubberJob.JOB_ID (ยืนยันจาก attr นี้ ไม่เดา)
+-- กรีด โหมดถือ (RubberTapMiniLiveOn ≠ true): RubberJob:InvokeServer("TapStart", ต้นยาง Model) → ถือ ≥ TAP.hold → RubberJob:InvokeServer("TapFinish")
+-- กรีด โหมดมินิเกม (RubberTapMiniLiveOn == true และมี Orchard.TapMini): TapStart(ต้น) → เล่นมินิเกม → TapFinish("<เกรด>[:<how>]") · เกรด = "A"|"B"|"C" (RubberJobClient.startMini: tostring(TapMini.run ตัวแรก) .. ":" .. TapMini.lastAuto ถ้าเป็นสตริง)
+--   ระบบนี้ไม่เล่นมินิเกมจริง: รอเวลาแบบสุ่มในช่วง [miniMin, miniMax] (ขอบล่าง ≥ MINI.minSeconds+0.35) แล้วส่งเกรด A/B (ไม่ส่งส่วน ":how" เพราะ how = auto-assist ซึ่ง GUARD.BOT.AUTO_FAST นับเป็นสัญญาณ)
+--   ที่ยังไม่ยืนยัน: server ตรวจเวลา/เกรดอย่างไร (โค้ด server ไม่อยู่ใน dump) · ค่าเริ่มต้น miniMin/miniMax/miniGradeA เป็นค่าที่เลือกเอง
+-- ยกเลิก: RubberJobEvent:FireServer("TapCancel") · ต้นที่กรีดได้ตามโค้ดเกม: tag Orchard.TAG, TreeType="Rubber", FruitCount ≤ 0, JobTapBy ว่างหรือเป็นเรา, พัก TAP.rest วิ/ต้น
+-- จุดยืน: เฟรมต้น = LatexCup.CFrame * CFrame.new(-Types.Rubber.cup.center) · จุดกรีด = เฟรมต้น * TAP.spot (สูตรเดียวกับ RubberJobClient.makeSign)
+-- เกมจ่ายเงินรายนาทีตามจำนวนกรีด (MIN_TAPS_PER_MINUTE) · ถ้า event "Paid" มี reason=FIRED ระบบนี้หยุด 15 นาที · ยังไม่เคยรันในเกม
 local req = ...
 local U = req("Core/Util")
-local D = req("Core/GameData")
 local C = req("Automation/Common")
 
+local RS = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local CS = game:GetService("CollectionService")
+local Workspace = game:GetService("Workspace")
+
+local function sharedModule(...)
+    local node = RS:FindFirstChild("Shared")
+    for _, part in ipairs({ ... }) do
+        node = node and node:FindFirstChild(part)
+    end
+    if not (node and node:IsA("ModuleScript")) then return nil end
+    local ok, v = pcall(require, node)
+    if ok and type(v) == "table" then return v end
+    return nil
+end
+
 local S = {
-    id = "rubber_tap", name = "Auto Rubber Tapping (กรีดยาง)", category = "land", order = 7,
-    locks = { "character" }, interval = 15, cycleTimeout = 90, supportsPause = true,
-    defaults = { applyJob = false },
+    id = "rubber_tap", name = "Auto Rubber Tapping (งานกรีดยาง)", category = "land", order = 7,
+    locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
+    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75 },
     status = "-",
-    applied = false,
-    trees = 0,
+    WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
+    lastTap = {},
+    haltUntil = 0,
+    events = false,
 }
 
-function S.scanTrees()
-    local n, cups = 0, 0
-    local CS = game:GetService("CollectionService")
-    for _, m in ipairs(CS:GetTagged("HarvestTree")) do
-        if m:GetAttribute("Kind") == "rubber" then
-            n += 1
-            local vis = m:FindFirstChild("Visual")
-            if vis and vis:FindFirstChild("CupLump") then cups += 1 end
-        end
-    end
-    S.trees = n
-    return n, cups
+-- บริสุทธิ์: ต้นที่ prompt กรีดเปิดตามโค้ดเกม (paintSigns): ไม่มีก้อนในถ้วย, ไม่มีคนอื่นกรีดอยู่, พักครบ
+function S.eligible(fruitCount, tapBy, uid, rested)
+    return (tonumber(fruitCount) or 0) <= 0 and (tapBy == nil or tapBy == uid) and rested == true
+end
+
+-- บริสุทธิ์: เวลาถือ = TAP.hold + 0.1 + สุ่ม (จำกัดไม่เกิน TAP.stuck - 1)
+function S.holdSeconds(tapHold, stuck, jitter, rnd)
+    local extra = math.max(0, tonumber(jitter) or 0) * (rnd or 0)
+    local cap = math.max(0, (tonumber(stuck) or 4) - 1)
+    return (tonumber(tapHold) or 0) + 0.1 + math.min(extra, cap)
+end
+
+-- บริสุทธิ์ (มินิเกม): เวลาระหว่าง TapStart → TapFinish · ขอบล่าง = MINI.minSeconds + 0.35 (0.15 = GUARD.BOT.FAST_OVER + กันเหลื่อม 0.2) · ขอบบน ≤ MINI.maxSeconds - 1
+function S.miniSeconds(mini, cfg, rnd)
+    local minS = tonumber(type(mini) == "table" and mini.minSeconds or nil) or 0.8
+    local maxS = tonumber(type(mini) == "table" and mini.maxSeconds or nil) or 30
+    local floor = minS + 0.35
+    local ceil = math.max(floor, maxS - 1)
+    local lo = math.clamp(tonumber(cfg and cfg.miniMin) or 2.4, floor, ceil)
+    local hi = math.clamp(tonumber(cfg and cfg.miniMax) or 4.4, lo, ceil)
+    return lo + (hi - lo) * math.clamp(tonumber(rnd) or 0.5, 0, 1)
+end
+
+-- บริสุทธิ์ (มินิเกม): เกรดที่ส่ง · shareA = สัดส่วน A (ที่เหลือ B) · เกม: A ≥ 0.85, B ≥ 0.6, count A=1 B=1 C=0.5 (MINI.grade/MINI.count)
+function S.pickGrade(shareA, rnd)
+    local a = math.clamp(tonumber(shareA) or 0.75, 0, 1)
+    return (tonumber(rnd) or 0) < a and "A" or "B"
+end
+
+-- บริสุทธิ์ (มินิเกม): อาร์กิวเมนต์ TapFinish = tostring(เกรด) .. (how เป็นสตริง และไม่ว่าง ? ":" .. how : "")
+function S.finishArg(grade, how)
+    grade = (grade == "A" or grade == "B" or grade == "C") and grade or "B"
+    if type(how) == "string" and how ~= "" then return grade .. ":" .. how end
+    return grade
+end
+
+-- บริสุทธิ์: (จุดกรีดโลก, จุดโคนต้นโลก) จากถ้วย
+function S.tapWorld(cupCFrame, cupCenter, spot)
+    local treeCF = cupCFrame * CFrame.new(-cupCenter)
+    local spotCF = treeCF * CFrame.new(spot)
+    return spotCF.Position, treeCF.Position
+end
+
+-- บริสุทธิ์: จุดยืน = จุดกรีดขยับออกจากแกนต้น `out` stud ในแนวราบ
+function S.standPoint(spotPos, basePos, out)
+    local flat = Vector3.new(spotPos.X - basePos.X, 0, spotPos.Z - basePos.Z)
+    if flat.Magnitude < 0.05 then flat = Vector3.new(0, 0, 1) end
+    return spotPos + flat.Unit * out
 end
 
 function S.deskPrompt()
-    local ws = game:GetService("Workspace")
-    local f = ws:FindFirstChild("RubberJob")
+    local f = Workspace:FindFirstChild("RubberJob")
     local desk = f and f:FindFirstChild("RubberJobDesk")
     local p = desk and desk:FindFirstChild("RubberJobPrompt")
     return (p and p:IsA("ProximityPrompt")) and p or nil
+end
+
+local function hasMini(lp)
+    local ps = lp:FindFirstChild("PlayerScripts")
+    local o = ps and ps:FindFirstChild("Orchard")
+    return (o and o:FindFirstChild("TapMini")) ~= nil
 end
 
 function S.check(ctx)
@@ -921,25 +2354,320 @@ function S.check(ctx)
     return true
 end
 
+function S.apply(ctx, token, jobId)
+    local lp = Players.LocalPlayer
+    local why
+    if lp:GetAttribute("Jailed") == true then why = "ติดคุก (Jailed)"
+    elseif lp:GetAttribute("PoliceOnDuty") == true then why = "เป็นตำรวจอยู่ (PoliceOnDuty)"
+    elseif lp:GetAttribute("ThiefTag") == true or (tonumber(lp:GetAttribute("WantedStars")) or 0) > 0 then why = "ถูกหมายจับ (ThiefTag/WantedStars)" end
+    if why then return { ok = false, msg = "สมัครงานกรีดยางไม่ได้: " .. why, wait = 20 } end
+    local p = S.deskPrompt()
+    if not p then return { ok = false, msg = "ไม่พบ Workspace.RubberJob.RubberJobDesk.RubberJobPrompt", wait = 15 } end
+    local r = C.usePromptVerified(ctx, token, p, function() return lp:GetAttribute("Job") == jobId end, {
+        verifyTimeout = 8,
+        okMsg = "สมัครงานกรีดยางแล้ว (Job=" .. tostring(jobId) .. ")",
+        failMsg = "กด prompt แล้วแต่ attr Job ไม่เปลี่ยน — ดูแจ้งเตือนของเกม",
+    })
+    if not r.ok then r.wait = 10 end
+    return r
+end
+
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
-    local trees, cups = S.scanTrees()
-    S.status = ("ต้นยาง %d · มีก้อนขี้ยางในถ้วย %d · ขั้นกรีด: รอข้อมูล"):format(trees, cups)
-    if cfg.applyJob and not S.applied then
-        local p = S.deskPrompt()
-        if not p then return { ok = false, msg = "ไม่พบโต๊ะสมัครงานกรีดยาง" } end
-        if not p.Enabled then
-            S.applied = true -- prompt ปิด = สมัครแล้ว/ยังไม่เปิดรับ
-            return { ok = true, idle = true, msg = "prompt สมัครงานปิดอยู่ (สมัครแล้วหรือยังไม่เปิดรับ)", wait = 30 }
+    local api = ctx.api
+    local lp = Players.LocalPlayer
+
+    if not S.events then
+        local re = api.resolve("RubberJobEvent")
+        if re then
+            S.events = true
+            api.maid:Give(re.OnClientEvent:Connect(function(kind, info)
+                if kind == "Paid" and type(info) == "table" and info.reason == "FIRED" then
+                    S.haltUntil = U.now() + 900
+                    S.status = "ถูกไล่ออกจากงานกรีดยาง (Paid reason=FIRED) — หยุด 15 นาที"
+                end
+            end))
         end
-        local since = U.now()
-        local r = C.usePromptVerified(ctx, token, p, function()
-            return not p.Enabled or #ctx.api.notifies > 0 and ctx.api.notifies[#ctx.api.notifies].at >= since
-        end, { verifyTimeout = 6, okMsg = "สมัครงานกรีดยางแล้ว (ดูแจ้งเตือนของเกม)" })
-        if r.ok then S.applied = true end
-        return r
     end
-    return { ok = true, idle = true, msg = S.status .. " · " .. D.MISSING.RubberTapFlow.need, wait = 30 }
+    if U.now() < S.haltUntil then return { ok = true, idle = true, msg = S.status, wait = 15 } end
+
+    local JC = sharedModule("Config", "RubberJob")
+    local O = sharedModule("Config", "Orchard")
+    if not JC or not O or type(JC.TAP) ~= "table" then
+        return { ok = false, msg = "อ่าน Config.RubberJob / Config.Orchard ไม่ได้ (build เปลี่ยน?)", wait = 15 }
+    end
+    if type(JC.on) == "function" and JC.on() ~= true then
+        return { ok = true, idle = true, msg = "เกมปิดงานกรีดยางอยู่ (LiveFlags)", wait = 30 }
+    end
+
+    local jobId = JC.JOB_ID
+    if lp:GetAttribute("Job") ~= jobId then
+        if not cfg.applyJob then
+            return { ok = true, idle = true, msg = 'ยังไม่ได้ทำงานกรีดยาง — เปิด "สมัครงานให้" หรือสมัครเองที่โต๊ะ', wait = 10 }
+        end
+        return S.apply(ctx, token, jobId)
+    end
+
+    local char, hum = api.char(), api.hum()
+    if not (char and hum) then return { ok = false, msg = "รอตัวละคร", wait = 2 } end
+    if char:FindFirstChild("HeldFish") then return { ok = false, msg = "ถือปลาอยู่ (HELD_BUSY)", wait = 5 } end
+    if lp:GetAttribute("Carrying") ~= nil then return { ok = false, msg = "ถืออย่างอื่นอยู่ (Carrying=" .. tostring(lp:GetAttribute("Carrying")) .. ")", wait = 5 } end
+
+    -- เงื่อนไขเดียวกับ RubberJobClient: TapMini โหลดได้ และ JC.miniOn() (attr RubberTapMiniLiveOn)
+    local mini = type(JC.miniOn) == "function" and JC.miniOn() == true and hasMini(lp)
+
+    local rub = type(O.Types) == "table" and O.Types.Rubber or nil
+    local cupInfo = type(rub) == "table" and rub.cup or nil
+    if type(cupInfo) ~= "table" or typeof(cupInfo.center) ~= "Vector3" or typeof(JC.TAP.spot) ~= "Vector3" then
+        return { ok = false, msg = "Config ไม่มี Types.Rubber.cup.center / TAP.spot", wait = 15 }
+    end
+    local cupName = type(cupInfo.part) == "string" and cupInfo.part or "LatexCup"
+
+    local now = os.clock()
+    local uid = lp.UserId
+    local rest = tonumber(JC.TAP.rest) or 0
+    local cands, seen, kindOnly = {}, 0, 0
+    for _, m in ipairs(CS:GetTagged(type(O.TAG) == "string" and O.TAG or "HarvestTree")) do
+        if m:IsA("Model") and m:IsDescendantOf(Workspace) then
+            if m:GetAttribute("TreeType") == "Rubber" then
+                seen += 1
+                local rested = S.lastTap[m] == nil or now - S.lastTap[m] >= rest
+                if S.eligible(m:GetAttribute("FruitCount"), m:GetAttribute("JobTapBy"), uid, rested) then
+                    local cup = m:FindFirstChild(cupName, true)
+                    if cup and cup:IsA("BasePart") then
+                        local spotPos, basePos = S.tapWorld(cup.CFrame, cupInfo.center, JC.TAP.spot)
+                        cands[#cands + 1] = { key = "rubber:" .. m:GetFullName(), pos = S.standPoint(spotPos, basePos, 1.8), ref = m, priority = 0 }
+                    end
+                end
+            elseif m:GetAttribute("Kind") == "rubber" then
+                kindOnly += 1
+            end
+        end
+    end
+    local minute = lp:GetAttribute("JobMinute")
+    local taps = lp:GetAttribute("JobMinuteTaps")
+    S.status = ("งานกรีดยาง · ต้น %d · กรีดได้ตอนนี้ %d · นาทีที่ %s กรีดแล้ว %s"):format(seen, #cands, tostring(minute), tostring(taps))
+    if #cands == 0 then
+        local hint = (seen == 0 and kindOnly > 0) and (" · พบต้น Kind=rubber %d ต้นแต่ไม่มี TreeType=Rubber (ข้อมูลต่างจากโค้ดเกม — ส่ง dump ต้นยาง)"):format(kindOnly) or ""
+        return { ok = true, idle = true, msg = S.status .. " · ไม่มีต้นที่กรีดได้ (ต้องไม่มีก้อนในถ้วย/พักครบ " .. tostring(rest) .. " วิ)" .. hint, wait = 5 }
+    end
+
+    local pick = ctx.target:pick(S.id, cands, api.pos(), cfg.maxDistance)
+    if not pick then return { ok = true, idle = true, msg = "ไม่มีต้นยางในระยะ", wait = 5 } end
+    local tree = pick.ref
+    local standPos
+    for _, c in ipairs(cands) do
+        if c.ref == tree then standPos = c.pos break end
+    end
+    if not (tree and tree.Parent and standPos) then return { ok = false, msg = "ต้นยางหายไป" } end
+
+    local okM, whyM = ctx.path:moveTo(standPos, token, { arrive = 2.5, timeout = 45 })
+    if not okM then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return { ok = false, msg = "ไปไม่ถึงต้นยาง: " .. tostring(whyM) }
+    end
+    task.wait(0.2)
+
+    local startPos = api.pos()
+    local s, whyS = api.invoke("RubberJob", 8, "TapStart", tree)
+    if not s then return { ok = false, msg = "TapStart: " .. tostring(whyS) } end
+    if not s.ok then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return { ok = false, msg = "TapStart ไม่สำเร็จ: " .. tostring(s.key) }
+    end
+
+    local hold
+    if mini then
+        hold = S.miniSeconds(JC.MINI, cfg, math.random())
+        S.status = ("มินิเกมกรีด %s (%.1f วิ)"):format(tree.Name, hold)
+    else
+        hold = S.holdSeconds(JC.TAP.hold, JC.TAP.stuck, cfg.holdJitter, math.random())
+        S.status = ("กำลังกรีด %s (%.1f วิ)"):format(tree.Name, hold)
+    end
+    local moved = false
+    U.waitUntil(function()
+        local p2 = api.pos()
+        if startPos and p2 and (p2 - startPos).Magnitude > 4 then
+            moved = true
+            return true
+        end
+        return false
+    end, hold, 0.05, token)
+    if token.cancelled or moved then
+        api.fire("RubberJobEvent", "TapCancel")
+        return { ok = false, msg = moved and "ตัวละครขยับระหว่างกรีด — ยกเลิก (TapCancel)" or "cancelled" }
+    end
+
+    local grade = mini and S.pickGrade(cfg.miniGradeA, math.random()) or nil
+    local f, whyF
+    if mini then
+        f, whyF = api.invoke("RubberJob", 8, "TapFinish", S.finishArg(grade, nil))
+    else
+        f, whyF = api.invoke("RubberJob", 8, "TapFinish")
+    end
+    if not f then return { ok = false, msg = "TapFinish: " .. tostring(whyF) } end
+    if not f.ok then
+        ctx.target:block(pick.key, cfg.blockSec)
+        return { ok = false, msg = ("TapFinish%s ไม่สำเร็จ: %s"):format(mini and ("(" .. tostring(grade) .. ")") or "", tostring(f.key)) }
+    end
+    S.lastTap[tree] = os.clock()
+    local cnt = type(f.args) == "table" and f.args.count or nil
+    local tag = mini and (" · เกรด " .. tostring(grade) .. (cnt ~= nil and (" · นับ " .. tostring(cnt)) or "")) or ""
+    return { ok = true, msg = ("กรีด %s สำเร็จ%s · นาทีที่ %s กรีดแล้ว %s"):format(tree.Name, tag, tostring(lp:GetAttribute("JobMinute")), tostring(lp:GetAttribute("JobMinuteTaps"))), wait = 0.3 + math.random() * 0.5 }
+end
+
+return S
+end
+__MODS['Automation/AutoSackCatch'] = function(...)
+-- Automation/AutoSackCatch: กดรับทุเรียนที่หล่นใส่กระสอบ (Durian Sack) ให้ถูกจังหวะ
+-- ที่มา: PlayerScripts.Orchard.SackCatch + ReplicatedStorage.Shared.Config.DurianSack (dump 2026-12-01 07:34 · PlaceVersion 1653)
+-- server ตั้ง attr ตัวละครเรา: SackFruit (id ผล) + SackTc (เวลา server ที่ผลถึงกระสอบ) · ถ้า SackAuto == true server รับให้เองไม่ต้องกด
+-- เกมกด = SackCatch:InvokeServer(SackFruit, workspace:GetServerTimeNow()) เมื่อ DurianSack.grade(now - SackTc, 0) ไม่ใช่ nil
+--   grade: "caught" เมื่อ now-tc อยู่ใน [-window.orange, -window.last] · "late" เมื่อเลยไป · nil = เร็วไป → ระบบนี้เล็งกลางช่วงสีเขียว [-window.green, -window.last]
+-- server ตอบ {ok, args={grade}} หรือ key SACK_TOO_SOON (เร็วไป) → ลองใหม่ 1 ครั้ง
+-- ไม่ย้ายตัวละคร: ต้องยืนใต้ต้นที่มีคนสอย/ปา
+-- v4.4.2 (dump sack_get 08:04): เกมนับว่าเราถือกระสอบเมื่อ attr ตัวละคร SackUntil > เวลา server หรือมี Tool ในมือที่ attr HarvestTool == Config.DurianSack.TOOL_ID ("Sack") (SackRig.owns)
+--   → ระบบถือ Tool นั้นจากกระเป๋าให้ (ถ้ามือว่าง) · ไม่สลับถ้าถือ Tool อื่นอยู่ · "วิธีได้ Tool Sack" ไม่อยู่ใน client ใดเลยใน dump (ฝั่ง server/ร้าน) → ระบบไม่ซื้อ/ไม่รับให้
+-- ยังไม่เคยรันในเกม
+local req = ...
+local U = req("Core/Util")
+local C = req("Automation/Common")
+
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+
+local function sharedModule(...)
+    local node = RS:FindFirstChild("Shared")
+    for _, part in ipairs({ ... }) do
+        node = node and node:FindFirstChild(part)
+    end
+    if not (node and node:IsA("ModuleScript")) then return nil end
+    local ok, v = pcall(require, node)
+    if ok and type(v) == "table" then return v end
+    return nil
+end
+
+local S = {
+    id = "sack_catch", name = "Auto Sack Catch (รับทุเรียนด้วยกระสอบ)", category = "land", order = 9,
+    locks = {}, interval = 0.5, cycleTimeout = 30, supportsPause = true,
+    defaults = { aim = 0.5, autoEquip = true },
+    status = "-",
+    lastKey = nil,
+    WAITING_FOR = "วิธีได้ Tool Sack (ไม่อยู่ใน client ของ dump · ต้อง Spy ตอนซื้อ/รับกระสอบ 1 ครั้ง) · ถ้ามี Tool อยู่แล้ว ระบบใช้งานได้",
+}
+
+-- บริสุทธิ์: Tool แรกใน children ที่ attr HarvestTool == toolId (เงื่อนไขเดียวกับ SackRig.owns)
+function S.findTool(children, toolId)
+    if toolId == nil then return nil end
+    for _, c in ipairs(children) do
+        if c:IsA("Tool") and c:GetAttribute("HarvestTool") == toolId then return c end
+    end
+    return nil
+end
+
+-- บริสุทธิ์: ค่า (now - tc) ที่จะกด · frac 0 = ท้ายช่วงเขียว (ใกล้ last) · 1 = ต้นช่วงเขียว
+function S.targetOffset(window, frac)
+    local last = tonumber(window.last) or 0.04
+    local green = tonumber(window.green) or 0.85
+    local f = math.clamp(tonumber(frac) or 0.5, 0.1, 0.9)
+    return -(last + (green - last) * f)
+end
+
+function S.check(ctx)
+    local ok, why, w = C.alive(ctx)
+    if not ok then return ok, why, w end
+    local DS = sharedModule("Config", "DurianSack")
+    if not DS or type(DS.window) ~= "table" or type(DS.grade) ~= "function" then return false, "อ่าน Config.DurianSack ไม่ได้", 15 end
+    if type(DS.on) == "function" and DS.on() ~= true then return false, "เกมปิดกระสอบทุเรียนอยู่ (attr DurianSackLiveOn ≠ true)", 30 end
+    return true
+end
+
+function S.cycle(ctx, token)
+    local cfg = ctx.cfg(S.id)
+    local api = ctx.api
+    local DS = sharedModule("Config", "DurianSack")
+    if not DS or type(DS.window) ~= "table" or type(DS.grade) ~= "function" then
+        return { ok = false, msg = "อ่าน Config.DurianSack ไม่ได้", wait = 15 }
+    end
+    local char = api.char()
+    if not char then return { ok = false, msg = "รอตัวละคร", wait = 2 } end
+    if char:GetAttribute("SackAuto") == true then
+        return { ok = true, idle = true, msg = "SackAuto=true (server รับให้เอง)", wait = 5 }
+    end
+
+    -- ถือ Tool Sack ให้ (เกมนับว่ามีกระสอบเมื่อ SackUntil > now หรือ Tool ในมือมี HarvestTool == TOOL_ID)
+    local toolNote = ""
+    if (tonumber(char:GetAttribute("SackUntil")) or 0) <= Workspace:GetServerTimeNow() and not S.findTool(char:GetChildren(), DS.TOOL_ID) then
+        local other
+        for _, ch in ipairs(char:GetChildren()) do
+            if ch:IsA("Tool") then other = ch break end
+        end
+        local bp = Players.LocalPlayer:FindFirstChildOfClass("Backpack")
+        local tool = bp and S.findTool(bp:GetChildren(), DS.TOOL_ID)
+        if other then
+            toolNote = (" · ถือ Tool อื่นอยู่ (%s) ไม่สลับให้"):format(other.Name)
+        elseif not tool then
+            toolNote = " · ไม่มี Tool " .. tostring(DS.TOOL_ID) .. " ในมือ/กระเป๋า"
+        elseif cfg.autoEquip == false then
+            toolNote = " · มี Tool แต่ปิดถือให้เอง"
+        else
+            local hum = api.hum()
+            if hum then
+                pcall(function() hum:EquipTool(tool) end)
+                task.wait(0.3)
+                toolNote = " · ถือ " .. tostring(tool.Name) .. " ให้แล้ว"
+            end
+        end
+    end
+
+    local id, tc
+    local fresh = U.waitUntil(function()
+        local i, t = char:GetAttribute("SackFruit"), char:GetAttribute("SackTc")
+        if i == nil or type(t) ~= "number" then return false end
+        if S.lastKey == tostring(i) .. ":" .. tostring(t) then return false end
+        id, tc = i, t
+        return Workspace:GetServerTimeNow() < t - (tonumber(DS.window.last) or 0.04)
+    end, 5, 0.03, token)
+    if not fresh then
+        S.status = "รอผลทุเรียนตกใส่กระสอบ" .. toolNote
+        return { ok = true, idle = true, msg = S.status, wait = 0.2 }
+    end
+    S.lastKey = tostring(id) .. ":" .. tostring(tc)
+
+    local off = S.targetOffset(DS.window, cfg.aim)
+    local untilT = tc + off
+    local remain = untilT - Workspace:GetServerTimeNow()
+    if remain > 0 then
+        U.waitUntil(function() return Workspace:GetServerTimeNow() >= untilT end, remain + 0.5, 0.005, token)
+    end
+    if token.cancelled then return { ok = false, msg = "cancelled" } end
+
+    local result
+    for attempt = 1, 2 do
+        local now = Workspace:GetServerTimeNow()
+        local g = DS.grade(now - tc, 0)
+        if g == nil then
+            task.wait(0.05)
+        elseif g == "late" then
+            return { ok = false, msg = ("เลยช่วงรับแล้ว (now-tc=%.2f)"):format(now - tc) }
+        else
+            local r, why = api.invoke("SackCatch", 5, id, now)
+            if not r then return { ok = false, msg = "SackCatch: " .. tostring(why) } end
+            if r.ok then
+                result = r
+                break
+            end
+            if r.key ~= "SACK_TOO_SOON" or attempt == 2 then
+                return { ok = false, msg = "SackCatch ไม่สำเร็จ: " .. tostring(r.key) }
+            end
+            task.wait(0.15)
+        end
+    end
+    if not result then return { ok = false, msg = "ส่ง SackCatch ไม่ทัน (grade ยังเป็น nil)" } end
+    local grade = type(result.args) == "table" and result.args.grade or nil
+    S.status = "รับทุเรียน " .. tostring(id) .. " grade=" .. tostring(grade)
+    return { ok = true, msg = S.status, wait = 0.1 }
 end
 
 return S
@@ -1230,6 +2958,149 @@ end
 
 return S
 end
+__MODS['Automation/ReelSolver'] = function(...)
+-- Automation/ReelSolver: ตัวสู้ปลา (FightSolver) · ใช้ ReplicatedStorage.Shared.ReelSim ของเกมเองจำลองและตรวจซ้ำก่อนส่ง
+-- ที่มา: ReelSim (step/replay/validTrace) + Fishing.Minigame.run (trace = เลข step ที่สลับการกด, frames = sim.steps)
+-- หลักการ: ปลาไม่ขึ้นกับการกด → จำลองวิถีปลาล่วงหน้า → วางแผนกด/ปล่อยให้โซนตามปลา (มองล่วงหน้า) → replay ด้วย ReelSim.replay ยืนยัน
+-- ยังไม่ยืนยันในเกม: server ตรวจเวลาจริง/ความ "เหมือนคน" ของ trace หรือไม่ → ใช้ fightPace รอเวลาจริงเท่ากับ frames·STEP
+local req = ...
+local U = req("Core/Util")
+local RS = game:GetService("ReplicatedStorage")
+
+local M = {}
+
+M.TUNES = {
+    { kd = 0.30, dwell = 3, horizon = 10 }, { kd = 0.25, dwell = 4, horizon = 12 }, { kd = 0.40, dwell = 2, horizon = 8 },
+    { kd = 0.20, dwell = 5, horizon = 14 }, { kd = 0.50, dwell = 3, horizon = 10 }, { kd = 0.15, dwell = 6, horizon = 16 },
+}
+
+function M.loadSim()
+    local ok, R = pcall(function()
+        local shared = RS:FindFirstChild("Shared")
+        local m = shared and shared:FindFirstChild("ReelSim")
+        if not (m and m:IsA("ModuleScript")) then error("ไม่พบ ReplicatedStorage.Shared.ReelSim") end
+        return require(m)
+    end)
+    if not ok then return nil, "โหลด ReelSim ไม่ได้: " .. tostring(R) end
+    if type(R) ~= "table" then return nil, "ReelSim ไม่ใช่ table" end
+    for _, k in ipairs({ "new", "step", "replay", "maxSteps" }) do
+        if type(R[k]) ~= "function" then return nil, "ReelSim ไม่มีฟังก์ชัน " .. k end
+    end
+    for _, k in ipairs({ "STEP", "ACCEL", "DAMPING", "TOLERANCE", "MAX_TOGGLES" }) do
+        if type(R[k]) ~= "number" then return nil, "ReelSim ไม่มีค่า " .. k end
+    end
+    return R
+end
+
+-- บริสุทธิ์: ฟิสิกส์โซน 1 step (เหมือน ReelSim.step ส่วนโซน) · คืน zonePos, zoneVel
+function M.advance(z, v, hold, zs, accel, damping, dt)
+    v = (v + (hold and accel or -accel) * dt) * damping
+    z = z + v * dt
+    if z < 0 then return 0, 0 end
+    if z > 1 - zs then return 1 - zs, 0 end
+    return z, v
+end
+
+local function finite(x) return type(x) == "number" and x == x and x > -1e9 and x < 1e9 end
+
+-- วิถีปลา/ความกว้างโซนต่อ step (ไม่ขึ้นกับการกด) · คืน fish[], zs[] หรือ nil
+function M.record(R, params)
+    local n = math.min(R.maxSteps(params), 20000)
+    local sim = R.new(params)
+    local fish, zs = table.create(n), table.create(n)
+    for i = 1, n do
+        R.step(sim, false)
+        local f = params.v2 and sim.shown or sim.fishPos
+        if not (finite(f) and finite(sim.zs)) then return nil end
+        fish[i], zs[i] = f, sim.zs
+    end
+    return fish, zs
+end
+
+-- วางแผนกด/ปล่อยต่อ step · คืน H[i]=true/false
+function M.holds(R, params, fish, zs, tune, doYield)
+    local n = #fish
+    local accel, damp, dt = R.ACCEL, R.DAMPING, R.STEP
+    local z, v = 0.5 - params.zoneSize / 2, 0
+    local prev, last = false, -1e9
+    local out = table.create(n)
+    for i = 1, n do
+        local h
+        if i - last < tune.dwell then
+            h = prev
+        else
+            local bestCost, bestH
+            for _, c in ipairs({ true, false }) do
+                local zz, vv = M.advance(z, v, c, zs[i], accel, damp, dt)
+                local cost = math.abs(fish[i] - (zz + zs[i] / 2))
+                for j = i + 1, math.min(n, i + tune.horizon - 1) do
+                    local ch = (fish[j] - (zz + zs[j] / 2)) - tune.kd * vv > 0
+                    zz, vv = M.advance(zz, vv, ch, zs[j], accel, damp, dt)
+                    cost = cost + math.abs(fish[j] - (zz + zs[j] / 2))
+                end
+                if bestCost == nil or cost < bestCost - 1e-12 then bestCost, bestH = cost, c end
+            end
+            h = bestH
+        end
+        if h ~= prev then last = i end
+        out[i] = h
+        prev = h
+        z, v = M.advance(z, v, h, zs[i], accel, damp, dt)
+        if doYield and i % 900 == 0 then task.wait() end
+    end
+    return out
+end
+
+-- เล่น H บน ReelSim จริงจนชนะ/แพ้ · คืน trace(step ที่สลับ), steps, ชนะ(progress>=1 ไม่ขาด)
+function M.toTrace(R, params, H)
+    local sim = R.new(params)
+    local prev, trace = false, {}
+    for i = 1, #H do
+        if H[i] ~= prev then trace[#trace + 1] = i - 1 prev = H[i] end
+        R.step(sim, H[i])
+        if sim.broken or sim.progress >= 1 or sim.progress <= -R.TOLERANCE then break end
+    end
+    return trace, sim.steps, (sim.progress >= 1 and not sim.broken)
+end
+
+-- คืน ok, trace, steps, info
+function M.plan(R, params, opts)
+    opts = opts or {}
+    local fish, zs = M.record(R, params)
+    if not fish then return false, {}, 0, "บันทึกวิถีปลาไม่ได้ (ค่าไม่ปกติ)" end
+    local bestTrace, bestSteps
+    for k, tune in ipairs(M.TUNES) do
+        local t = { kd = tune.kd, dwell = math.max(tune.dwell, tonumber(opts.minDwell) or 0), horizon = tune.horizon }
+        local H = M.holds(R, params, fish, zs, t, opts.yield)
+        local trace, steps, won = M.toTrace(R, params, H)
+        if won and #trace <= R.MAX_TOGGLES then
+            local okC, passed = pcall(R.replay, params, trace)
+            if okC and passed == true then return true, trace, steps, ("tune %d · สลับ %d ครั้ง"):format(k, #trace) end
+        end
+        if not bestTrace then bestTrace, bestSteps = trace, steps end
+    end
+    return false, bestTrace or {}, bestSteps or 0, "ไม่มีชุดจูนไหนผ่าน replay"
+end
+
+-- ตัวที่เสียบกับ AutoFishing.setSolver: (ctx, castId, params, token) -> success, trace, frames
+function M.makeSolver()
+    return function(ctx, castId, params, token)
+        local cfg = ctx.cfg("fishing")
+        local R, why = M.loadSim()
+        if not R then error(why) end
+        local ok, trace, steps, info = M.plan(R, params, { minDwell = cfg.minDwell, yield = true })
+        M.lastInfo = (ok and "ชนะ " or "แพ้ ") .. tostring(info) .. (" · %d step"):format(steps)
+        local pace = tonumber(cfg.fightPace) or 1
+        local wait = steps * R.STEP * pace
+        if wait > 0 then
+            if not U.sleep(wait + math.random() * 0.4, token) then error("cancelled") end
+        end
+        return ok, trace, steps
+    end
+end
+
+return M
+end
 __MODS['Automation/ResourceMonitor'] = function(...)
 -- Automation/ResourceMonitor (ระบบที่ 15: Resource Manager): อัปเดตทรัพยากรจริง · ติดตามของขาดตามเป้า · แจ้งเตือนเต็ม/หมด/พร้อมเก็บ
 local req = ...
@@ -1393,6 +3264,8 @@ __MODS['Automation/VehicleDriver'] = function(...)
 -- ยืนยันแล้ว: CallVehicle, VehicleMount, VehicleControl("Throttle"|"Brake"|"Ground")
 -- ยังไม่ยืนยัน: การเลี้ยว — Spy ไม่มีคีย์เลี้ยวใน VehicleControl · ตัวนี้ตั้ง VehicleSeat.SteerFloat/ThrottleFloat (API มาตรฐาน)
 -- ถ้าเกมไม่อ่านค่าจาก seat การเลี้ยวจะไม่ทำงาน → ระบบจะตรวจเจอว่า "ติด" แล้วหยุดเอง (ไม่รายงานว่าถึง)
+-- v4 (dump steering 2026-12-01, Shared.VehicleSeatInput.arm): ก่อน "armed" เกมคืน (0,0) แทนค่าที่ป้อนถ้ายังไม่ถึง ARM_AFTER (หรือถ้ามีค่า ≥0.1 ก่อนถึง ARM_SEE)
+--   → หลังนั่ง ถือค่ากลาง (0,0) ไว้ให้ครบ max(ARM_AFTER, ARM_SEE) ก่อนเริ่มเลี้ยว · ค่าอ่านสดจาก Shared.Config.VehicleSeats · ตัวที่ป้อนค่าเข้า arm ยังไม่อยู่ใน dump
 local req = ...
 local U = req("Core/Util")
 
@@ -1416,6 +3289,19 @@ function V.control(err, dist, arrive)
     if dist < arrive * 4 then throttle = math.min(throttle, 0.5) end
     return steer, throttle
 end
+
+-- วินาทีที่ต้องรอหลังนั่งก่อนค่าเลี้ยวจะถูกเกมรับ · คืน (วินาที, อ่านจาก config จริงหรือไม่)
+function V.armWait()
+    local RS = game:GetService("ReplicatedStorage")
+    local ok, cfg = pcall(function() return require(RS.Shared.Config.VehicleSeats) end)
+    if ok and type(cfg) == "table" then
+        local a, s = tonumber(cfg.ARM_AFTER), tonumber(cfg.ARM_SEE)
+        if a or s then return math.max(a or 0, s or 0) + 0.25, true end
+    end
+    return 2.5, false -- อ่าน config ไม่ได้: ค่าสมมติ (ยังไม่ยืนยัน)
+end
+
+V.mountedAt = {}
 
 function V.ensureVehicle(ctx, kind, token, opt)
     local api = ctx.api
@@ -1447,6 +3333,7 @@ function V.mount(ctx, m, token)
     if not resp.ok then return false, "VehicleMount ไม่สำเร็จ: " .. tostring(resp.key) end
     local ok = U.waitUntil(function() local hh = api.hum() return hh ~= nil and hh.SeatPart == seat end, 5, 0.1, token)
     if not ok then return false, "server ตอบ ok แต่ตัวละครไม่ได้นั่ง" end
+    V.mountedAt[seat] = U.now()
     return true
 end
 
@@ -1467,6 +3354,16 @@ function V.drive(ctx, m, waypoints, token, opt)
     local samples = {}
     local t0 = U.now()
     api.fire("VehicleControl", "Brake", false)
+    local since = V.mountedAt[seat]
+    if since then
+        local waitS, fromCfg = V.armWait()
+        local remain = waitS - (U.now() - since)
+        if remain > 0 then
+            pcall(function() seat.SteerFloat = 0 seat.ThrottleFloat = 0 end)
+            if opt.status then opt.status(("รอเกมรับค่าเลี้ยว %.1f วิ (%s)"):format(remain, fromCfg and "ARM_AFTER/ARM_SEE จาก Config.VehicleSeats" or "ค่าสมมติ อ่าน config ไม่ได้")) end
+            U.sleep(remain, token)
+        end
+    end
     for i, goal in ipairs(waypoints) do
         while true do
             if token.cancelled then release(api, seat) return false, "cancelled" end
@@ -1530,7 +3427,8 @@ Core.SYSTEM_FILES = {
     "Automation/AutoBoatTravel", "Automation/AutoFishing", "Automation/FishCage", "Automation/AutoFishFeeding",
     "Automation/AutoDurianPlanting", "Automation/AutoDurianHarvest", "Automation/AutoRubberTapping", "Automation/AutoLatexCollection",
     "Automation/AutoHarvest", "Automation/AutoCrabTrap", "Automation/AutoVehicleRoute", "Automation/AutoBoatNavigation",
-    "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor",
+    "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor", "Automation/AutoGarden", "Automation/AutoBasket",
+    "Automation/AutoCoconutClimb", "Automation/AutoDurianClimb", "Automation/AutoBuy", "Automation/AutoDaily", "Automation/AutoSackCatch",
 }
 
 local GENERAL_DEFAULTS = {
@@ -1558,9 +3456,12 @@ end
 
 Core.PRESETS = {
     Fishing = enableOnly({ "fishing", "cage", "feed", "sell", "refuel", "resources" }),
-    Farming = enableOnly({ "planting", "durian", "harvest", "resources" }),
-    Harvest = enableOnly({ "harvest", "durian", "latex", "resources" }),
-    Rubber = enableOnly({ "rubber_tap", "latex", "resources" }),
+    Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "resources" }),
+    Harvest = enableOnly({ "harvest", "durian", "durian_climb", "latex", "resources" }),
+    -- งานกรีดยาง (Job) กับเคาะถ้วยสวน (latex) เปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job
+    Rubber = enableOnly({ "rubber_tap", "resources" }),
+    ["Orchard Rubber Cups"] = enableOnly({ "latex", "basket", "resources" }),
+    Garden = enableOnly({ "garden", "resources" }),
     ["Crab Trap"] = enableOnly({ "crab", "sell", "resources" }),
     ["Resource Collection"] = enableOnly({ "latex", "harvest", "crab", "sell", "resources" }),
     Custom = function(t) return t end,
@@ -1797,7 +3698,7 @@ end
 function A.invoke(name, timeout, ...)
     if not A.inGame then return nil, "ไม่ใช่เกมเป้าหมาย" end
     local def = D.REMOTES[name]
-    if not def or def.verified ~= "spy" then return nil, "remote " .. tostring(name) .. " ยังไม่ยืนยัน args (ห้ามเรียก)" end
+    if not def or (def.verified ~= "spy" and def.verified ~= "source") then return nil, "remote " .. tostring(name) .. " ยังไม่ยืนยัน args (ห้ามเรียก)" end
     if def.kind ~= "RF" then return nil, name .. " ไม่ใช่ RemoteFunction" end
     local rf, why = A.resolve(name)
     if not rf then return nil, why end
@@ -1827,7 +3728,7 @@ end
 function A.fire(name, ...)
     if not A.inGame then return false, "ไม่ใช่เกมเป้าหมาย" end
     local def = D.REMOTES[name]
-    if not def or def.verified ~= "spy" then return false, "remote " .. tostring(name) .. " ยังไม่ยืนยัน" end
+    if not def or (def.verified ~= "spy" and def.verified ~= "source") then return false, "remote " .. tostring(name) .. " ยังไม่ยืนยัน" end
     if def.kind ~= "RE" then return false, name .. " ไม่ใช่ RemoteEvent" end
     local re, why = A.resolve(name)
     if not re then return false, why end
@@ -2044,7 +3945,7 @@ D.REMOTES = {
     CastLine       = { path = "Remotes.CastLine", kind = "RF", verified = "spy", sig = "(power 0..1, flatDir Vector3) -> {ok,key,args={castId,flight,hole,landing,zone}}" },
     HookFish       = { path = "Remotes.HookFish", kind = "RF", verified = "spy", sig = "(castId) -> {ok,args={castId,params={seed,fishSpeed,fishTurnEvery,gainPerSec,lossPerSec,startProgress,timeout,zoneSize}}} | {ok=false,key=FISH_REELED_IN}" },
     MinigameResult = { path = "Remotes.MinigameResult", kind = "RF", verified = "spy", sig = "(castId, success, {inputFrames...}, totalFrames) -> FISH_CAUGHT | FISH_LOST (server validation unknown)" },
-    CancelCast     = { path = "Remotes.CancelCast", kind = "RF", verified = "catalog" },
+    CancelCast     = { path = "Remotes.CancelCast", kind = "RF", verified = "source", sig = "() -> (ไม่มี args) · ที่มา: FishingController ตอน Unequipped/ยกเลิก" },
     FishingEvent   = { path = "Remotes.FishingEvent", kind = "RE", verified = "spy", sig = "<- (Bite|Lost|Ended|Caught, {castId,...})" },
     ReleaseHeldFish= { path = "Remotes.ReleaseHeldFish", kind = "RF", verified = "spy", sig = "(\"Info\") -> {data={id,species,price,hold,special}}" },
     FishBucket     = { path = "Remotes.FishBucket", kind = "RF", verified = "spy", sig = "(\"Pour\") -> {key=BUCKET_POURED_CRATE,args={count,left}}" },
@@ -2062,7 +3963,8 @@ D.REMOTES = {
     -- ร้าน / ขาย
     ShopCatalog    = { path = "Remotes.ShopCatalog", kind = "RF", verified = "spy", sig = "(shopId, true) -> {data={items,money}}" },
     ShopBuy        = { path = "Remotes.ShopBuy", kind = "RF", verified = "spy", sig = "(shopId, itemId) -> {ok,args={cost,count}}" },
-    GardenAction   = { path = "Remotes.GardenAction", kind = "RF", verified = "spy", sig = "(\"Peek\", nil, nil) -> {data={all={id,price,left,inStock,tier}}}  (ค่าอื่นยังไม่รู้)" },
+    DailyAction    = { path = "Remotes.DailyAction", kind = "RF", verified = "spy", sig = "(\"Get\") | (\"Claim\") | (\"GroupClaim\") -> {ok,key=OK|DAILY_CLAIMED|GROUP_CLAIMED,data={enabled,daily,login={claimedToday,streak,resetIn},group={id,got,reward},play={nextHours,sec,ready,done}}} · ที่มา Spy 2026-12-01 06:29" },
+    GardenAction   = { path = "Remotes.GardenAction", kind = "RF", verified = "spy", sig = "(\"Peek\") | (\"Get\") -> {ok,data} | (\"Plant\", spot, seedId) | (\"PlantKept\", spot, keptId) | (\"Harvest\", spot) | (\"Uproot\", spot) · Plant/Harvest/Uproot/Get อ่านจากซอร์ส GardenPrompts/GardenController" },
     UpgradeRaft    = { path = "Remotes.UpgradeRaft", kind = "RF", verified = "spy", sig = "() -> {key=RAFT_UPGRADED}" },
     -- ยานพาหนะ
     CallVehicle    = { path = "VehicleRemotes.CallVehicle", kind = "RF", verified = "spy", sig = "(\"Motorbike\", nil) | (\"Boat\", {level=n}) -> true, \"BIKE_CALLED\"" },
@@ -2076,14 +3978,22 @@ D.REMOTES = {
     GetState       = { path = "Remotes.GetState", kind = "RF", verified = "catalog" },
     -- ยังไม่เห็น args (ห้ามเรียก)
     FeedCage       = { path = "Remotes.FeedCage", kind = "RF", verified = "catalog" },
-    RubberJob      = { path = "Remotes.RubberJob", kind = "RF", verified = "catalog" },
-    DurianClimb    = { path = "Remotes.DurianClimb", kind = "RF", verified = "catalog" },
-    PickUpFruit    = { path = "Remotes.PickUpFruit", kind = "RF", verified = "catalog" },
+    RubberJob      = { path = "Remotes.RubberJob", kind = "RF", verified = "source", sig = "(\"TapStart\", treeModel) -> {ok,key,args} · (\"TapFinish\") โหมดถือ ≥ Config.RubberJob.TAP.hold | (\"TapFinish\", \"<ผลมินิเกม>[:auto]\") โหมดมินิเกม (รูปแบบผลมินิเกมยังไม่รู้) · ที่มา: RubberJobClient (dump 2026-12-01 07:34)" },
+    RubberJobEvent = { path = "Remotes.RubberJobEvent", kind = "RE", verified = "source", sig = "FireServer(\"TapCancel\") · <- (\"Started\", {wage,minutes,perMinute}) | (\"Paid\", {amount,minutes,of,reason=DONE|QUIT|LEFT|FIRED|JAILED|POLICE|OFF}) · ที่มา: RubberJobClient" },
+    DurianClimb    = { path = "Remotes.DurianClimb", kind = "RF", verified = "source", sig = "(\"Start\", tree)->{ok,key,data} · (\"End\") · (\"CutBegin\", fruitId)->{data={cutTime}} · (\"Cut\", fruitId) · (\"CutCancel\") · (\"Throw\",\"Player\",userId | \"Ground\",Vector3)->{data={windup,to,flight}} · ที่มา: PlayerScripts.DurianClimb (dump 2026-12-01)" },
+    PickUpFruit    = { path = "Remotes.PickUpFruit", kind = "RF", verified = "source", sig = "(fruitModel.Name จาก OrchardDropped/OrchardDiscarded) · ที่มา: Orchard.Prompts" },
     SellFruit      = { path = "Remotes.SellFruit", kind = "RF", verified = "catalog" },
-    QuoteFruit     = { path = "Remotes.QuoteFruit", kind = "RF", verified = "catalog" },
-    SackCatch      = { path = "Remotes.SackCatch", kind = "RF", verified = "catalog" },
-    PutInBasket    = { path = "Remotes.PutInBasket", kind = "RF", verified = "catalog" },
+    QuoteFruit     = { path = "Remotes.QuoteFruit", kind = "RF", verified = "source", sig = "() ที่ MyBuyerPrompt (hold 0.4) · รูปแบบคำตอบยังไม่เห็น · ที่มา: Orchard.Prompts" },
+    SackCatch      = { path = "Remotes.SackCatch", kind = "RF", verified = "source", sig = "(fruitId = attr ตัวละคร SackFruit, workspace:GetServerTimeNow()) -> {ok,key,args={grade}} · key SACK_TOO_SOON = เร็วไป · ที่มา: Orchard.SackCatch (dump 2026-12-01 07:34)" },
+    PutInBasket    = { path = "Remotes.PutInBasket", kind = "RF", verified = "source", sig = "() ตอน Carrying==Fruit|Can และอยู่ใกล้ตะกร้ารถ · ที่มา: Orchard.Prompts" },
+    TakeFromBasket = { path = "Remotes.TakeFromBasket", kind = "RF", verified = "source", sig = "() ยกของจากตะกร้ารถลงมือ · ที่มา: Orchard.Prompts" },
+    StartCut       = { path = "Remotes.StartCut", kind = "RF", verified = "source", sig = "(treeId = LatexPrompt.Parent.Parent.Name) -> {ok,key} · ต้องถือ ≥ Config.RubberJob.TAP.hold(2.5s) · ที่มา: Orchard.RubberCups" },
+    FinishCut      = { path = "Remotes.FinishCut", kind = "RF", verified = "source", sig = "(treeId) -> {ok,key,args} · ที่มา: Orchard.RubberCups" },
+    CancelCut      = { path = "Remotes.CancelCut", kind = "RF", verified = "source", sig = "() · ที่มา: Orchard.RubberCups" },
+    OrchardEvent   = { path = "Remotes.OrchardEvent", kind = "RE", verified = "source", sig = "<- (\"CutCancelled\", {key}) · ที่มา: Orchard.RubberCups" },
     AfkRejoin      = { path = "Remotes.AfkRejoin", kind = "RF", verified = "catalog" },
+    -- มะพร้าว: อ่านจากซอร์ส PlayerScripts.CoconutClimb (dump coconut_palm 2026-12-01) · ตัวเกมเรียกผ่านฟังก์ชัน remote(...) = InvokeServer(...)
+    CoconutClimb   = { path = "Remotes.CoconutClimb", kind = "RF", verified = "source", sig = "(\"Start\", treeName) -> {ok,key,data={topS,side}} | (\"TwistBegin\", slot) | (\"Twist\", slot) หลังรอ Config.CoconutClimb.Twist.SECONDS | (\"End\") · slot = บิต (slot-1) ของ attr CoconutsUp · คืน {ok=false,key} เมื่อไม่ผ่าน · ที่มา: PlayerScripts.CoconutClimb" },
 }
 
 -- ===== ProximityPrompt (ยืนยันจาก GameMap/Workspace ว่ามีอยู่จริง) =====
@@ -2122,13 +4032,30 @@ D.PLACES = {
     Mangrove         = { pos = Vector3.new(-1220, 0.85, 715), label = "ป่าชายเลน (จุดที่ spy เห็นตกปลา/วางลอบ)" },
 }
 
+-- ===== ร้าน (ShopCatalog / ShopBuy) =====
+-- ที่มา: Spy 2026-12-01 06:29 PlaceVersion 1653 · ShopCatalog("fish_market", true) · ShopBuy("fish_market","betta_food") เงิน 247 → 147 (ราคา 100)
+-- ราคา/state อ่านสดจาก ShopCatalog ทุกครั้ง · ตารางนี้ใช้ตรวจชื่อ id กับลำดับเบ็ด ไม่ใช่แหล่งราคา
+-- shop → NPC เป็นข้อสรุปจากลำดับในล็อก (NPC_fish_buyer พูด 2.5 วิก่อน ShopCatalog · SHOP_THANKS หลัง ShopBuy) ไม่ใช่ค่าที่เห็นตรงๆ
+D.SHOPS = {
+    fish_market = {
+        npcs = { "NPC_fish_buyer", "NPC_fish_buyer#2" },
+        rodOrder = { "rod_1", "rod_2", "rod_3", "rod_4", "rod_5" },
+        items = {
+            rod_1 = "rod", rod_2 = "rod", rod_3 = "rod", rod_4 = "rod", rod_5 = "rod",
+            feed_bag = "custom", crab_trap = "custom", bait_chunk = "custom",
+            betta_net = "custom", betta_bottles = "custom", betta_food = "custom",
+        },
+        tooFarKey = "TOO_FAR", -- ShopCatalog ตอบตอนอยู่ไกลร้าน (dump 2026-12-01)
+    },
+}
+
 -- ===== ค่าคงที่จากโมดูลของเกม (Modules_04) =====
 D.CONST = {
     CageFeed = { CAGE_COOLDOWN = 180, SCOOPS_PER_BAG = 20, MAX_SCOOPS = 60, REACH = 6, BONUS_SECONDS = 45 },
     AutoFish = { ENABLED = false, TICK = 0.2, POWER = 0.65 }, -- ระบบตกปลาอัตโนมัติของเกม (ตั๋ว Robux) ปิดอยู่ใน build นี้
     BiteWindowSeen = 1.3, -- FishingEvent Bite window จาก Spy
     TrapBaitSeen = "Chunk", -- TrapDeploy("Chunk") · ซื้อจาก ShopBuy("fish_market","bait_chunk")
-    CrabTrap = { CAPACITY = 6, MIN_CATCH = 2, DEPLOY_REACH = 14, REBAIT_NEAR = 10, MIN_SPACING = 12, BAIT_CHUNK_PRICE = 40, BAIT_CHUNK_MAX_CARRY = 20 },
+    CrabTrap = { CAPACITY = 6, MIN_CATCH = 2, DEPLOY_REACH = 14, REBAIT_NEAR = 10, MIN_SPACING = 12, BAIT_CHUNK_PRICE = 40, BAIT_CHUNK_MAX_CARRY = 20 }, -- v4.2: ล็อก Spy 2026-12-01 catalog ขาย bait_chunk price=200 · BAIT_CHUNK_PRICE=40 ข้างบนมาจากซอร์ส Modules_04 · ความสัมพันธ์ (เช่น 1 ซื้อ = หลายก้อน) ยังไม่ยืนยัน ห้ามใช้คำนวณงบจนกว่าจะเห็น ShopBuy args
     RubberJob = { AUTO_ENABLED = false, TAP_DISTANCE = 5, TAP_HOLD = 2.5, LATEX_SECONDS = 120, SHIFT_SECONDS = 900, BOT_SAME_SD = 0.05, BOT_MIN_TAPS = 20 },
     ReelSim = { STEP = 1 / 60, MAX_TOGGLES = 1500, TOLERANCE = 0.04, ACCEL = 2.6, DAMPING = 0.92, MAX_FRAME = 0.1 }, -- Shared.ReelSim (Modules_07)
     ClientIntegrity = { ENABLED = true, REPORT_REMOTE = "ClientReport", HUM_TOL_WS = 0.6, SAMPLE_EVERY = 30 },
@@ -2139,16 +4066,17 @@ D.CONST = {
 
 -- ===== ค่าที่ยังไม่รู้ (เปิดฟีเจอร์ที่พึ่งค่าเหล่านี้ไม่ได้) =====
 D.MISSING = {
-    FishFightSolver = { value = UNSET, need = "decompile ReplicatedStorage.Shared.ReelSim (new:26, step:142, validTrace:171, replay:199 — น่าจะเป็นตัวที่ server ใช้ replay input) + PlayerScripts.Fishing.Minigame + FishingController" },
-    CancelCastArgs  = { value = UNSET, need = "Spy ตอนกดยกเลิกการโยนเบ็ด" },
-    FeedCageArgs    = { value = UNSET, need = "Spy ตอนให้อาหารกระชัง (ตอนนี้ใช้ prompt แทน)" },
-    RubberTapFlow   = { value = UNSET, need = "Spy ตอนกรีดยาง 1 ต้น (RubberJob + มินิเกม TapMini) + ซอร์ส Orchard.TapMini" },
-    DurianClimbArgs = { value = UNSET, need = "Spy ตอนปีน/สอยทุเรียน (DurianClimb) + โฟลเดอร์ DurianClimbSpots ตอนมีจุดปีน" },
-    FruitSellArgs   = { value = UNSET, need = "Spy ตอนขายผลไม้ (QuoteFruit / SellFruit)" },
-    GardenPlantArgs = { value = UNSET, need = "Spy ตอนปลูก/เก็บผัก (GardenAction ค่าอื่นนอกจาก Peek)" },
+    FeedCageArgs    = { value = UNSET, need = "Spy ตอนให้อาหารกระชัง (FeedCage) — dump 2026-12-01 ไม่มีตัวเรียกใน client (v4 ค้นด้วย grep ทั้งเกมให้: ถ้ายังไม่เจอ = prompt CageFeedPrompt_N ถูกประมวลผลฝั่ง server ซึ่งระบบปัจจุบันใช้อยู่แล้ว) (ตอนนี้ใช้ prompt แทน)" },
+    DurianClimbArgs = { value = UNSET, need = "ปีน/สอยทุเรียน: โปรโตคอลรู้ครบแล้ว (v4.3 Auto Durian Climb) · ยังขาด: วิธีได้กระสอบ (attr SackAuto) และ args ของ SackCatch เพื่อสอยคนเดียวโดยไม่เสียผล · ผล Spy ตอนปาให้เพื่อนรับ 1 ครั้ง (Throw Player) ช่วยยืนยัน" },
+    FruitSellArgs   = { value = UNSET, need = "Spy ตอนกดขายในหน้าต่างหลัง QuoteFruit (SellFruit) — โค้ดที่เรียก SellFruit ไม่อยู่ใน dump" },
     DurianPlanting  = { value = UNSET, need = "ผู้ใช้ยืนยันว่ามีการปลูกทุเรียน · ต้องการ Spy ตอนปลูก + Workspace จุดปลูก" },
-    FeedBagItemId   = { value = UNSET, need = "id สินค้าถุงอาหารปลาใน ShopCatalog (Spy ตอนซื้อ)" },
-    BoatSteering    = { value = UNSET, need = "วิธีเลี้ยวเรือ/รถ: VehicleControl ไม่มีคีย์เลี้ยวใน Spy → ต้องดู BikeDriver/BoatController" },
+    FeedBagItemId   = { value = "feed_bag", need = "id ถุงอาหารปลา = feed_bag (ShopCatalog fish_market ในล็อก Spy 2026-12-01: kind=custom, descKey=SHOP_FEED_BAG_DESC, ราคา 250 ตอนนั้น) · ซื้อได้ด้วยระบบ Auto Buy (ShopBuy) · ที่ยังขาดคือ args ของ FeedCage (FeedCageArgs)" },
+    BoatSteering    = { value = UNSET, need = "VehicleSeatInput.arm/BoatHandling.helm อยู่ใน dump แล้ว (arm คืน 0,0 จนกว่าจะครบ ARM_AFTER/ARM_SEE → VehicleDriver รอให้แล้ว) แต่สคริปต์ client ที่เรียก arm/helm และค่าที่ป้อน (SteerFloat หรืออย่างอื่น) ไม่อยู่ใน dump → รันพรีเซ็ต เลี้ยวเรือ/รถ (v4 ค้น SteerFloat/VehicleSeatInput ทั้งเกม + Config.VehicleSeats)" },
+    CoconutPalmFlow = { value = UNSET, need = "มะพร้าว: โปรโตคอล + CoconutTrunk ครบแล้ว (v4.3) · ปาล์ม/Chisel: dump เจอแค่โมเดล PalmChisel ใน Assets ยังไม่เจอโค้ดที่ใช้" },
+    FuelFlow        = { value = UNSET, need = "ลำดับเติมน้ำมันจริง: ล็อก Spy 2026-12-01 ไม่มี remote เติมน้ำมัน (เห็นแค่ Notify FUEL_HOSE_HINT / FUEL_BOTTLE_GIFT_GOT / FUEL_BOTTLE_GIFT_GAVE) → ใช้พรีเซ็ต \"เติมน้ำมัน\" ในแท็บ Dump & Spy · ระบบ Auto Refuel ปัจจุบันยังใช้ลำดับที่อนุมาน (ยังไม่ยืนยัน)" },
+    RubberCanPour   = { value = UNSET, need = "ขั้นเทกระป๋องยางที่เต็ม (Cups = capacity) ลงตะกร้า/ขาย · โค้ดอยู่ใน Orchard.Prompts/BasketRig ที่ยังไม่อยู่ใน dump → พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\"" },
+    SackAcquire     = { value = UNSET, need = "วิธีได้กระสอบทุเรียน (Tool Sack / attr SackAuto) · ไม่อยู่ใน dump → พรีเซ็ต \"กระสอบทุเรียน\"" },
+    DailyPlayClaim  = { value = UNSET, need = "คำสั่งรับรางวัลเล่นครบเวลา (DailyAction data.play.ready) — ล็อก Spy 2026-12-01 เห็น Get/Claim/GroupClaim เท่านั้น · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" หรือ Spy ตอนกดรับ" },
 }
 
 function D.remotePath(name)
@@ -2158,7 +4086,7 @@ end
 
 function D.isCallable(name)
     local r = D.REMOTES[name]
-    return r ~= nil and r.verified == "spy"
+    return r ~= nil and (r.verified == "spy" or r.verified == "source")
 end
 
 return D
@@ -3140,7 +5068,10 @@ local function systemControls(sec, sys, base)
             end })
         end
     elseif id == "fishing" then
-        sec:Paragraph({ Title = "ข้อจำกัด", Content = "สู้ปลา (MinigameResult) ต้องมี FightSolver · ตอนนี้ยังไม่มี → เปิดระบบไม่ได้\nต้องการ: " .. D.MISSING.FishFightSolver.need })
+        sec:Paragraph({ Title = "สู้ปลา", Content = "ใช้ ReelSim ของเกมจำลอง+ตรวจซ้ำก่อนส่ง · ยังไม่ยืนยันกับ server (ดูผลในสถานะ/แจ้งเตือน)" })
+        K:slider(sec, "รอเวลาจริงต่อการสู้ (x frames)", base .. "fightPace", 0, 2, 0.1, "1 = รอเท่าเวลาที่ผู้เล่นจริงต้องใช้ · 0 = ส่งทันที (เสี่ยง)")
+        K:slider(sec, "ถือ/ปล่อยขั้นต่ำ (step)", base .. "minDwell", 1, 10, 1, "มากขึ้น = สลับน้อยลง/เหมือนคนขึ้น")
+        K:toggle(sec, "ยกเลิกเบ็ดเมื่อไม่มีปลากิน (CancelCast)", base .. "cancelOnTimeout")
         K:slider(sec, "แรงโยน (power)", base .. "power", 0.05, 1, 0.05, "Spy เห็นค่า 0.07–1.0")
         K:slider(sec, "รอปลากินสูงสุด (วิ)", base .. "biteTimeout", 5, 60, 1)
         K:slider(sec, "หันมุมโยน (องศา)", base .. "aimYaw", -90, 90, 5)
@@ -3158,7 +5089,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "เฉพาะกระชังใกล้ของเรา", base .. "onlyNearMyCages", "ใช้ตำแหน่ง MyCagePrompts เป็นตัวกรอง (สมมติฐาน: prompt ใกล้กระชังเรา = กระชังเรา)")
         K:slider(sec, "รัศมีกระชังของเรา (stud)", base .. "ownRadius", 10, 300, 10)
     elseif id == "planting" then
-        sec:Paragraph({ Title = "รอข้อมูล", Content = "ยังไม่มีข้อมูลการปลูกทุเรียนใน dump · ต้องการ: " .. sys.WAITING_FOR })
+        sec:Paragraph({ Title = "ไม่พบโค้ดปลูกทุเรียน", Content = "ต้องการ: " .. sys.WAITING_FOR })
         sec:Button({ Name = "ดูร้านเมล็ด (GardenAction Peek)", Callback = function()
             local ok, msg = sys.peekShop(core.ctx)
             core.notify(ok and "Info" or "Error", "ร้านเมล็ดผัก", msg, { dur = 10 })
@@ -3167,12 +5098,48 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "แจ้งเตือนทุเรียนลูกใหญ่", base .. "notifyLarge")
         K:toggle(sec, "เก็บทุเรียนที่หล่น", base .. "pickDropped")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
+    elseif id == "durian_climb" then
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ปีนด้วย prompt ของเกม → ขับด้วย Humanoid:Move → กด E (CutBegin/Cut) → กด E ปา (Throw) · ปาลงพื้น = ผลเสีย จึงสอยเฉพาะตอนมีผู้รับพร้อม (DurianCatchReady) หรือกระสอบ (SackAuto)" })
+        K:toggle(sec, "อนุญาตปาลงพื้น (ผลเสีย)", base .. "allowGroundThrow", "ปิดไว้ = ไม่สอยถ้าไม่มีผู้รับ/กระสอบ")
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 30, 200, 5)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:slider(sec, "ผลขั้นต่ำบนต้นก่อนปีน", base .. "minFruit", 1, 10, 1)
+    elseif id == "coconut" then
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ใช้ prompt ของเกมเริ่มปีน → ขับตัวละครด้วย Humanoid:Move → TwistBegin/Twist ตามซอร์สเกม · v4.3 ใช้เรขาคณิตต้นจริงจาก CoconutTrunk (ความสูง topS · มุมรอบลำต้น) · ทิศหมุนเรียนรู้เองจากมุมที่เหลือ · ลูกที่บิดหล่นลงพื้นให้ Auto Harvest เก็บ" })
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 20, 120, 5)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:slider(sec, "ลูกขั้นต่ำบนต้นก่อนปีน", base .. "minNuts", 1, 5, 1)
     elseif id == "rubber_tap" then
-        K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง")
-        sec:Paragraph({ Title = "ข้อจำกัด", Content = D.MISSING.RubberTapFlow.need })
+        K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง · ยืนยันจาก attr Job")
+        K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "โหมดถือ: ถือ = TAP.hold + 0.1 + สุ่ม (จำกัดไม่เกิน TAP.stuck-1)")
+        K:slider(sec, "มินิเกม: เวลาต่ำสุด (วิ)", base .. "miniMin", 1.2, 10, 0.1, "ขอบล่างจริง = MINI.minSeconds + 0.35 · ค่าเริ่มต้นเป็นค่าที่เลือกเอง (เกมใช้ autoSeconds=2.2)")
+        K:slider(sec, "มินิเกม: เวลาสูงสุด (วิ)", base .. "miniMax", 1.2, 20, 0.1, "ไม่เกิน MINI.maxSeconds-1 · เวลาต่างกันทุกต้น")
+        K:slider(sec, "มินิเกม: สัดส่วนเกรด A (ที่เหลือ B)", base .. "miniGradeA", 0, 1, 0.05, "A/B นับ 1 ต้นเท่ากันตาม MINI.count")
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · ใช้คู่กับ Auto Latex Collection ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
+    elseif id == "garden" then
+        K:toggle(sec, "ปลูก", base .. "plant")
+        K:toggle(sec, "เก็บเกี่ยว", base .. "harvest")
+        K:toggle(sec, "ถอนต้นแก่", base .. "uproot")
+        K:input(sec, "id เมล็ดที่จะปลูก", base .. "seedId", "ว่าง = เดาจากเมล็ดที่มี", "ใช้ปุ่มด้านล่างดูเมล็ดที่ server ส่งมา")
+        K:slider(sec, "พักแปลงที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Button({ Name = "ดูเมล็ดที่มี", Callback = function() core.notify("Info", "เมล็ด", sys.seedsText(core.ctx), { dur = 10 }) end })
+    elseif id == "basket" then
+        K:toggle(sec, "เรียกรถให้ถ้ายังไม่มี", base .. "callBike")
+        K:slider(sec, "เข้าใกล้รถ (stud)", base .. "reach", 2, 8, 1)
     elseif id == "latex" then
+        K:toggle(sec, "ถือ Rubber Can ให้เอง", base .. "autoEquipCan", "เกมต้องถือ Tool กระป๋องในมือถึงเคาะได้")
+        K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "เวลาขั้นต่ำอ่านจาก Config.Orchard · ไม่เกิน STALE_AFTER-1")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
         K:slider(sec, "พักถ้วยที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Paragraph({ Title = "เงื่อนไขของเกม", Content = "ต้องไม่มี Job · ถือ Rubber Can · Cups < ความจุ · กระป๋องเต็มต้องเทลงตะกร้า (ขั้นเทยังขาดข้อมูล: ใช้พรีเซ็ต dump)" })
+    elseif id == "sack_catch" then
+        K:slider(sec, "จุดกดในช่วงสีเขียว (0=ท้าย · 1=ต้น)", base .. "aim", 0.1, 0.9, 0.05, "กลางช่วง = 0.5 · ช่วงมาจาก Config.DurianSack.window")
+        K:toggle(sec, "ถือ Tool กระสอบให้เอง", base .. "autoEquip", "ถือจากกระเป๋าเมื่อมือว่าง · ไม่สลับถ้าถือ Tool อื่นอยู่")
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "กดรับตอน server ตั้ง SackFruit/SackTc ให้ตัวละครเรา (SackCatch ตามซอร์ส SackCatch.press) · ต้องยืนใต้ต้นเอง · ต้องมี Tool กระสอบอยู่แล้ว: วิธีได้มาไม่อยู่ใน client ของ dump (ต้อง Spy ตอนซื้อ/รับ)" })
     elseif id == "harvest" then
         for _, t in ipairs({ "Coconut", "Durian", "Palm", "Sator" }) do K:toggle(sec, "เก็บ " .. t, base .. "types." .. t) end
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
@@ -3212,6 +5179,27 @@ local function systemControls(sec, sys, base)
             local ok, msg = sys.preview(core.ctx)
             core.notify(ok and "Info" or "Error", "ตัวอย่างการขาย", tostring(msg), { dur = 10 })
         end })
+    elseif id == "buy" then
+        K:toggle(sec, "เดินไปหาแม่ค้าปลาก่อนซื้อ", base .. "goToShop", "ShopCatalog ตอบ TOO_FAR ถ้าอยู่ไกลร้าน")
+        K:toggle(sec, "อัปเกรดเบ็ดอัตโนมัติ", base .. "buyRod", "ซื้อเบ็ดที่ server ให้สถานะ buy ตามลำดับ rod_1…rod_5 ไม่เกินเลเวลที่ตั้ง")
+        K:slider(sec, "เบ็ดเลเวลสูงสุดที่จะซื้อ", base .. "maxRodLevel", 1, 5, 1)
+        K:slider(sec, "เงินสำรองที่ไม่แตะ (฿)", base .. "reserve", 0, 50000, 100)
+        K:slider(sec, "ซื้อสูงสุดต่อรอบ (ชิ้น)", base .. "maxPerCycle", 1, 30, 1)
+        K:mapInput(sec, "ซื้อของ id=จำนวนรวม", base .. "wants", "เช่น feed_bag=5, bait_chunk=10 · จำนวนนับรวมตั้งแต่เปิดสคริปต์ · id ในล็อก: feed_bag, crab_trap, bait_chunk, betta_net, betta_bottles, betta_food")
+        sec:Button({ Name = "ดูสินค้าร้านตอนนี้ (ไม่ซื้อ)", Description = "ต้องอยู่ใกล้แม่ค้าปลา", Callback = function()
+            task.spawn(function()
+                local ok, msg = sys.catalogText(core.ctx)
+                core.notify(ok and "Info" or "Error", "ร้านปลา", tostring(msg), { dur = 12 })
+            end)
+        end })
+        sec:Button({ Name = "รีเซ็ตตัวนับที่ซื้อไปแล้ว", Callback = function()
+            sys.resetCounter()
+            core.notify("Info", "Auto Buy", "รีเซ็ตตัวนับแล้ว")
+        end })
+    elseif id == "daily" then
+        K:toggle(sec, "รับรางวัลรายวัน (Claim)", base .. "claimLogin")
+        K:toggle(sec, "รับรางวัลกลุ่ม (GroupClaim)", base .. "claimGroup", "ถ้าไม่ได้อยู่ในกลุ่มของเกม server จะไม่ให้ · ระบบจะพัก 1 ชม. แล้วลองใหม่")
+        sec:Paragraph({ Title = "ยังไม่ทำ", Content = "รางวัลเล่นครบเวลา (play) — ล็อกไม่เห็นคำสั่งรับ · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" ในแท็บ Dump & Spy" })
     elseif id == "resources" then
         K:toggle(sec, "แจ้งเตือนถังเต็ม", base .. "notifyBucketFull")
         K:toggle(sec, "แจ้งเตือนลอบมีของ", base .. "notifyHarvestReady")
@@ -3354,6 +5342,159 @@ do
     table.sort(lines)
     sY3:Paragraph({ Title = "ต้องการเพิ่มเพื่อเปิดฟีเจอร์ที่ถูกล็อก", Content = table.concat(lines, "\n") })
 end
+
+----------------------------------------------------------------
+-- แท็บ Dump & Spy: เก็บข้อมูลที่ D.MISSING ยังขาด (Spy remote + Dump/Decompile ตามชื่อที่พิมพ์)
+----------------------------------------------------------------
+local DS = req("Tools/DumpSpy")
+pcall(function() -- v4.2: ถ้าดั้มครั้งก่อนไม่จบ (รอยเท้าไม่ขึ้นต้น DONE) บอกว่าค้างตรงไหน
+    local note = DS.crashNote()
+    if note then core.notify("Warning", "ดั้มครั้งก่อนไม่จบ", "รอยเท้าล่าสุด: " .. note, { dur = 14 }) end
+end)
+maid:Give(function() DS.destroy() end)
+local tDS = window:Tab({ Name = "Dump & Spy", Short = "Spy", Icon = "radar", Category = "ระบบ" })
+
+local presetLabels = {}
+for _, p in ipairs(DS.PRESETS) do presetLabels[#presetLabels + 1] = p.label end
+local dsPreset = DS.PRESETS[1]
+local dsDepth, dsCap, dsLimit, dsRequire, dsDecomp = 4, 400, 25, false, true
+local dsBusy = false
+local pHow
+
+local sDa = tDS:Section({ Name = "Dump / Decompile", Side = "Left", Icon = "search" })
+local pDump = sDa:Paragraph({ Title = "ผลล่าสุด", Content = "ยังไม่ได้ดัมพ์ · ผลทั้งหมดรวมเป็นไฟล์เดียวและคัดลอกลงคลิปบอร์ดให้" })
+local inTerm = sDa:Input({ Name = "ชื่อข้อมูลที่ต้องการ", Placeholder = "ReelSim, RubberJob", Callback = function() end,
+    Description = "ใส่ชื่อหรือพาธเต็ม คั่นหลายชื่อด้วย , ได้ เช่น ReplicatedStorage.Shared.ReelSim, RubberJob · พิมพ์ shop:รหัสร้าน (เช่น shop:fish_market) เพื่ออ่านรายการสินค้าร้าน · สคริปต์จะถูกถอดโค้ด โฟลเดอร์จะแสดงต้นไม้ · remote จะแสดงสถานะใน GameData + ล็อก Spy ล่าสุด" })
+sDa:Dropdown({ Name = "ชุดข้อมูลที่ยังขาด", Options = presetLabels, Default = presetLabels[1], Callback = function(v)
+    local p = DS.presetByLabel(v)
+    if p then
+        dsPreset = p
+        if pHow then pHow:SetContent("ขาด: " .. p.missing .. "\nดัมพ์: " .. table.concat(p.targets, ", ") .. "\n" .. p.how) end
+    end
+end })
+sDa:Slider({ Name = "ความลึกต้นไม้ของโฟลเดอร์", Min = 1, Max = 8, Step = 1, Default = dsDepth, Callback = function(v) dsDepth = v end })
+sDa:Slider({ Name = "เพดานจำนวนรายการต่อโฟลเดอร์", Min = 100, Max = 1500, Step = 50, Default = dsCap, Callback = function(v) dsCap = v end })
+sDa:Slider({ Name = "ผลที่ค้นเจอสูงสุดต่อชื่อ", Min = 5, Max = 60, Step = 5, Default = dsLimit, Callback = function(v) dsLimit = v end })
+sDa:Toggle({ Name = "ถอดโค้ดสคริปต์ที่อยู่ในโฟลเดอร์ (สูงสุด 12 ตัว)", Default = dsDecomp, Callback = function(v) dsDecomp = v end })
+sDa:Toggle({ Name = "เรียก require() ดูค่าของ ModuleScript", Default = dsRequire, Callback = function(v) dsRequire = v end,
+    Description = "ได้ค่าคงที่/ตารางที่โมดูลคืน แต่ถ้าโมดูลยังไม่เคยถูกโหลดจะถูกรันขึ้นมา · ปิดไว้เป็นค่าเริ่มต้น" })
+
+local function runDump(label, terms)
+    if dsBusy then core.notify("Warning", "Dump", "กำลังดัมพ์อยู่ รอให้จบก่อน") return end
+    if #terms == 0 then core.notify("Warning", "Dump", "ยังไม่ได้ใส่ชื่อข้อมูลที่ต้องการ") return end
+    dsBusy = true
+    pDump:SetContent("เริ่มดัมพ์ " .. #terms .. " ชื่อ ...")
+    local opt = { depth = dsDepth, cap = dsCap, limit = dsLimit, requireMods = dsRequire, decompChildren = dsDecomp,
+        progress = function(t) pDump:SetContent("กำลังทำ: " .. t) end }
+    task.spawn(function()
+        local ok, res = pcall(DS.dump, label, terms, opt)
+        dsBusy = false
+        if not ok then
+            pDump:SetContent("ผิดพลาด: " .. tostring(res))
+            core.notify("Error", "Dump", tostring(res):sub(1, 160))
+            return
+        end
+        local msg = ("เสร็จ · %d KB · %s · %s"):format(math.floor(res.size / 1024),
+            res.path and ("ไฟล์ " .. res.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(res.err)),
+            res.copied and "คัดลอกลงคลิปบอร์ดแล้ว" or (res.clipSkipped and "ใหญ่เกินคลิปบอร์ด ใช้ไฟล์แทน" or "คัดลอกคลิปบอร์ดไม่ได้"))
+        pDump:SetContent(msg)
+        core.notify((res.path or res.copied) and "Success" or "Warning", "Dump", msg, { dur = 8 })
+    end)
+end
+
+sDa:Button({ Name = "ดัมพ์ชื่อที่พิมพ์", Callback = function()
+    runDump("custom", DS.termsOf(inTerm:Get()))
+end })
+sDa:Button({ Name = "ดัมพ์ตามชุดที่เลือก", Callback = function()
+    runDump(dsPreset.id, dsPreset.targets)
+end })
+sDa:Button({ Name = "ดั้มเดียวครบ (ซอร์สที่ขาด + ค้นตัวเรียก remote + สำรวจ prompt)", Description = "ไฟล์เดียว: ซอร์สโมดูล, บริบทรอบคำ SellFruit/FeedCage/CoconutClimb/ฯลฯ ในซอร์สทั้งเกม, ตาราง prompt ของสวน, attribute · ใช้เวลาประมาณ 1-3 นาที อย่าปิดเกม", Callback = function()
+    if dsBusy then core.notify("Warning", "Dump", "กำลังดัมพ์อยู่ รอให้จบก่อน") return end
+    dsBusy = true
+    pDump:SetContent("เริ่มดั้มเดียวครบ ...")
+    local opt = { depth = dsDepth, cap = dsCap, limit = dsLimit, requireMods = dsRequire, decompChildren = dsDecomp,
+        progress = function(s) pDump:SetContent("กำลังทำ: " .. s) end }
+    task.spawn(function()
+        local ok, res = pcall(DS.sweep, opt)
+        dsBusy = false
+        if not ok then
+            pDump:SetContent("ผิดพลาด: " .. tostring(res))
+            core.notify("Error", "Dump", tostring(res):sub(1, 160))
+            return
+        end
+        local msg = ("เสร็จ · %d KB · สแกน %d/%d สคริปต์ · %s · %s"):format(math.floor(res.size / 1024), res.scanned, res.total,
+            res.path and ("ไฟล์ " .. res.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(res.err)),
+            res.copied and "คัดลอกลงคลิปบอร์ดแล้ว" or (res.clipSkipped and "ใหญ่เกินคลิปบอร์ด ใช้ไฟล์แทน" or "คัดลอกคลิปบอร์ดไม่ได้"))
+        pDump:SetContent(msg)
+        core.notify((res.path or res.copied) and "Success" or "Warning", "Dump", msg, { dur = 10 })
+    end)
+end })
+sDa:Button({ Name = "หยุดดั้ม", Description = "ยกเลิกดัมพ์ที่กำลังทำ · ไฟล์ผลที่ได้ถึงตอนนั้นยังถูกบันทึก", Callback = function()
+    if not dsBusy then core.notify("Warning", "Dump", "ไม่มีงานดัมพ์ที่กำลังทำ") return end
+    DS.cancel()
+    pDump:SetContent("สั่งหยุดแล้ว · รอให้จบรายการปัจจุบัน แล้วจะบันทึกผลเท่าที่ได้")
+end })
+sDa:Button({ Name = "รายการ Remote ทั้งหมด (เทียบกับ GameData)", Callback = function()
+    if dsBusy then return end
+    dsBusy = true
+    local ok, res = pcall(DS.remoteCatalog)
+    dsBusy = false
+    if not ok then core.notify("Error", "Remote", tostring(res):sub(1, 160)) return end
+    local msg = ("%d remote · %s · %s"):format(res.count, res.path and ("ไฟล์ " .. res.path) or "บันทึกไฟล์ไม่ได้", res.copied and "คัดลอกแล้ว" or "คัดลอกไม่ได้")
+    pDump:SetContent(msg)
+    core.notify("Success", "Remote", msg, { dur = 6 })
+end })
+
+local sSp = tDS:Section({ Name = "Spy remote", Side = "Right", Icon = "radar" })
+local pSpyStat = sSp:Paragraph({ Title = "สถานะ Spy", Content = "ปิดอยู่" })
+local pSpyTail = sSp:Paragraph({ Title = "ล่าสุด", Content = "-" })
+pHow = sSp:Paragraph({ Title = "วิธีเก็บข้อมูลของชุดที่เลือก", Content = "ขาด: " .. dsPreset.missing .. "\nดัมพ์: " .. table.concat(dsPreset.targets, ", ") .. "\n" .. dsPreset.how })
+local spyIn, spyRet = true, false
+local inOnly, inIgnore
+local function applyFilter()
+    DS.spyConfig({ only = inOnly and inOnly:Get() or "", ignore = inIgnore and inIgnore:Get() or "", inbound = spyIn, capRet = spyRet })
+end
+sSp:Toggle({ Name = "เปิด Spy", Default = false, Callback = function(v)
+    if v then
+        applyFilter()
+        local ok, why = DS.spyStart({ inbound = spyIn, capRet = spyRet })
+        core.notify(ok and "Success" or "Warning", "Spy", tostring(why), { dur = 6 })
+    else
+        DS.spyStop()
+    end
+end, Description = "จับสิ่งที่เกมส่งไป server (-> ) และสิ่งที่ server ส่งกลับมา (<- ) ใส่เครื่องหมายก่อน/หลังทำสิ่งที่ต้องการเก็บ แล้วกดคัดลอกล็อก" })
+sSp:Toggle({ Name = "จับขาเข้า (server → เรา)", Default = true, Callback = function(v) spyIn = v DS.spyConfig({ inbound = v }) end })
+sSp:Toggle({ Name = "จับค่าตอบของ InvokeServer (ทดลอง)", Default = false, Callback = function(v) spyRet = v DS.spyConfig({ capRet = v }) end,
+    Description = "จำเป็นสำหรับดูว่า server ตอบอะไร (เช่น รายการสินค้า) · ถ้าเปิดแล้วเกมค้างหรือเรียก remote ไม่ผ่าน ให้ปิดทันที (executor บางตัวให้ฟังก์ชันที่ hook ไว้ yield ไม่ได้)" })
+inOnly = sSp:Input({ Name = "เฉพาะ remote (ว่าง = ทั้งหมด)", Placeholder = "RubberJob, GardenAction", Callback = function() applyFilter() end,
+    Description = "คั่นด้วย , · ตรงกับส่วนหนึ่งของพาธ remote" })
+inIgnore = sSp:Input({ Name = "ซ่อน remote", Placeholder = "VehicleControl, Notify", Callback = function() applyFilter() end,
+    Description = "remote ที่ยิงถี่เกิน 25 ครั้ง/วินาที ถูกตัดให้เองและนับว่าข้ามไปกี่ครั้ง" })
+sSp:Button({ Name = "ใช้ตัวกรองของชุดที่เลือก", Callback = function()
+    inOnly:Set(table.concat(dsPreset.remotes, ", "), true)
+    core.notify("Info", "Spy", "เฉพาะ: " .. table.concat(dsPreset.remotes, ", "))
+end })
+local inMark = sSp:Input({ Name = "ชื่อเครื่องหมาย", Placeholder = "ก่อนกรีดยางต้นที่ 1", Callback = function() end })
+sSp:Button({ Name = "ใส่เครื่องหมายในล็อก", Callback = function()
+    DS.spyMark(inMark:Get())
+    core.notify("Info", "Spy", "ใส่เครื่องหมายแล้ว")
+end })
+sSp:Button({ Name = "คัดลอก + บันทึก Spy log (ไฟล์เดียว)", Callback = function()
+    local r = DS.spyExport()
+    local msg = ("%d บรรทัด · %d KB · %s · %s"):format(r.lines, math.floor(r.size / 1024),
+        r.path and ("ไฟล์ " .. r.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(r.err)), r.copied and "คัดลอกแล้ว" or "คัดลอกคลิปบอร์ดไม่ได้")
+    core.notify((r.path or r.copied) and "Success" or "Warning", "Spy log", msg, { dur = 8 })
+end })
+sSp:Button({ Name = "ล้างล็อก", Callback = function() DS.spyClear() core.notify("Info", "Spy", "ล้างล็อกแล้ว") end })
+
+core.scheduler:addTicker("dsspy", 1, function()
+    if not window:IsVisible() then return end
+    local st = DS.spyStatus()
+    pSpyStat:SetContent(("%s · hook %s · เฝ้า %d remote · ล็อก %d บรรทัด (รวม %d) · ข้ามเพราะถี่ %d%s"):format(
+        st.on and "เปิด" or "ปิด", st.installed and "ติดตั้งแล้ว" or "ยังไม่ติดตั้ง", st.remotes, st.lines, st.count, st.suppressed,
+        (st.on and not st.installed) and (" · " .. st.why) or ""))
+    pSpyTail:SetContent(st.lines > 0 and DS.spyTail(6, 200) or "-")
+end)
 
 TXBoot.set(0.88, "สร้างแท็บตั้งค่า ...")
 local tSet = window:Tab({ Name = "ตั้งค่า", Short = "ตั้งค่า", Icon = "settings", Category = "ระบบ" })
@@ -4886,7 +7027,7 @@ function T.runInGame(core, window)
     end)
     case(out, "Remote ที่ยืนยันแล้วมีครบ", function()
         for name, def in pairs(D.REMOTES) do
-            if def.verified == "spy" then
+            if def.verified == "spy" or def.verified == "source" then
                 local ok, why = api.resolve(name)
                 assert(ok, name .. ": " .. tostring(why))
             end
@@ -4911,8 +7052,8 @@ function T.runInGame(core, window)
         for _, d in ipairs(window._screenGui:GetDescendants()) do if d:IsA("ViewportFrame") then found = true break end end
         assert(found, "ไม่พบ ViewportFrame")
     end)
-    case(out, "ระบบ 15 ตัวลงทะเบียน", function()
-        assert(#core.systems == 15, "มี " .. #core.systems)
+    case(out, "ระบบ 18 ตัวลงทะเบียน", function()
+        assert(#core.systems == 18, "มี " .. #core.systems)
         for _, s in ipairs(core.systems) do assert(core.tm:get(s.id), "ไม่มี runner " .. s.id) end
     end)
     case(out, "check() ทุกระบบไม่ error", function()
@@ -4947,6 +7088,14 @@ function T.runInGame(core, window)
         local plan = Smart.plan({ latexReady = 3 }, { latexReady = 10 }, Smart.DEFAULTS, { latex = true })
         assert(plan[1].systemId == "latex")
     end)
+    case(out, "มะพร้าว: slot จาก bitmask / ทิศหมุน", function()
+        local CC = req("Automation/AutoCoconutClimb")
+        local s = CC.slotsFromMask(5, 8)
+        assert(#s == 2 and s[1] == 1 and s[2] == 3, "mask 5 ต้องได้ slot 1,3")
+        assert(#CC.slotsFromMask(0, 8) == 0)
+        assert(CC.circleKey(0, 0.05, 0.12) == 0 and CC.circleKey(0, 1, 0.12) == -1 and CC.circleKey(0, -1, 0.12) == 1)
+        assert(math.abs(CC.wrapPi(4) - (4 - 2 * math.pi)) < 1e-9)
+    end)
     case(out, "ตัวละครพร้อม", function() assert(api.alive(), "ยังไม่มีตัวละคร/ตาย") end)
     case(out, "fireproximityprompt", function() assert(api.hasFirePrompt, "ไม่มี → ใช้ InputHoldBegin แทน (ยังทำงานได้)") end)
     local pass, lines = 0, {}
@@ -4959,6 +7108,1389 @@ function T.runInGame(core, window)
 end
 
 return T
+end
+__MODS['Tools/DumpSpy'] = function(...)
+-- Tools/DumpSpy: Spy remote (ขาออก FireServer/InvokeServer + ขาเข้า OnClientEvent) และ Dump/Decompile ตามชื่อที่พิมพ์
+-- อ่านอย่างเดียว: ไม่ยิง remote ของเกมเอง ยกเว้นการอ่านสินค้าร้าน shop:<id> (ShopCatalog ตาม args ที่ Spy.txt ยืนยันแล้ว)
+-- v4: shop:<id> ถ้าได้ TOO_FAR จะย้ายตัวละครไปยืนใกล้แม่ค้าปลาชั่วคราวแล้วกลับที่เดิม (ปิดได้ด้วย opt.noApproach) · term "grep:คำ" ค้นคำในซอร์ส client ทั้งเกมแล้วแนบซอร์สของสคริปต์ที่เจอ
+-- ทุก API ของ executor (hookmetamethod / decompile / writefile ...) ตรวจก่อนใช้ ไม่มี = บอกเหตุผล ไม่พัง
+-- ยังไม่ได้ทดสอบในเกม: ต้องกดใช้จริงบน Delta แล้วดูผล (ดูหัวข้อ "ต้องตรวจ" ในคำตอบ)
+local req = ...
+local D = req("Core/GameData")
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local CS = game:GetService("CollectionService")
+local lp = Players.LocalPlayer
+local FOLDER = "TripleX_Hub"
+
+local M = {}
+local alive = true
+
+local function ex(name)
+    local v
+    pcall(function() if typeof(getgenv) == "function" then v = getgenv()[name] end end)
+    if v == nil then pcall(function() v = getfenv(0)[name] end) end
+    if typeof(v) == "function" then return v end
+    return nil
+end
+local function dbgf(name)
+    local ok, v = pcall(function() return debug[name] end)
+    if ok and typeof(v) == "function" then return v end
+    return nil
+end
+
+----------------------------------------------------------------
+-- ตัวช่วยข้อความ (ส่วนที่ใช้ใน hook เขียนแบบเรียกฟังก์ชันตรง ๆ ไม่ใช้ s:method() / inst:Method()
+-- เพราะ NAMECALL ทับ namecall method ที่ __namecall ตัวจริงรออยู่)
+----------------------------------------------------------------
+local function trimStr(s)
+    s = string.gsub(tostring(s or ""), "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+local function num(n)
+    if n ~= n then return "nan" end
+    if n == math.huge then return "inf" end
+    if n == -math.huge then return "-inf" end
+    if n % 1 == 0 and math.abs(n) < 1e15 then return string.format("%d", n) end
+    local s = string.format("%.4f", n)
+    s = string.gsub(s, "0+$", "")
+    s = string.gsub(s, "%.$", "")
+    return s
+end
+local function fullName(inst)
+    local parts, n, cur = {}, 0, inst
+    while cur ~= nil and cur ~= game and n < 25 do
+        n += 1
+        parts[n] = cur.Name
+        cur = cur.Parent
+    end
+    local out = {}
+    for i = n, 1, -1 do out[#out + 1] = parts[i] end
+    return table.concat(out, ".")
+end
+local function ser(v, depth, st)
+    local t = typeof(v)
+    if t == "string" then
+        local s = v
+        if #s > 160 then s = string.sub(s, 1, 160) .. "...(" .. #v .. ")" end
+        s = string.gsub(s, "[\r\n]", " ")
+        s = string.gsub(s, "\"", "\\\"")
+        return "\"" .. s .. "\""
+    elseif t == "number" then return num(v)
+    elseif t == "boolean" or t == "nil" then return tostring(v)
+    elseif t == "Vector3" then return "V3(" .. num(v.X) .. "," .. num(v.Y) .. "," .. num(v.Z) .. ")"
+    elseif t == "Vector2" then return "V2(" .. num(v.X) .. "," .. num(v.Y) .. ")"
+    elseif t == "CFrame" then
+        local p, l = v.Position, v.LookVector
+        return "CF(" .. num(p.X) .. "," .. num(p.Y) .. "," .. num(p.Z) .. " look " .. num(l.X) .. "," .. num(l.Y) .. "," .. num(l.Z) .. ")"
+    elseif t == "Color3" then return "C3(" .. num(v.R) .. "," .. num(v.G) .. "," .. num(v.B) .. ")"
+    elseif t == "EnumItem" then return tostring(v)
+    elseif t == "Instance" then
+        local ok, name = pcall(fullName, v)
+        return "Inst<" .. v.ClassName .. ">(" .. (ok and name or "?") .. ")"
+    elseif t == "table" then
+        depth = depth or 0
+        st = st or { seen = {} }
+        if st.seen[v] then return "{<cycle>}" end
+        if depth >= 6 then return "{...}" end
+        st.seen[v] = true
+        local parts, count = {}, 0
+        local arr = #v
+        for i = 1, math.min(arr, 40) do
+            parts[#parts + 1] = ser(v[i], depth + 1, st)
+            count += 1
+        end
+        if arr > 40 then parts[#parts + 1] = "...+" .. (arr - 40) end
+        for k, val in next, v do
+            if not (type(k) == "number" and k >= 1 and k <= arr and k % 1 == 0) then
+                count += 1
+                if count > 60 then parts[#parts + 1] = "..." break end
+                local ks = type(k) == "string" and k or ("[" .. ser(k, depth + 1, st) .. "]")
+                parts[#parts + 1] = ks .. "=" .. ser(val, depth + 1, st)
+            end
+        end
+        st.seen[v] = nil
+        return "{" .. table.concat(parts, ", ") .. "}"
+    elseif t == "function" then return "function"
+    end
+    return t .. "<" .. tostring(v) .. ">"
+end
+local function serArgs(a)
+    local parts = {}
+    for i = 1, a.n do parts[i] = ser(a[i], 0, nil) end
+    local s = table.concat(parts, ", ")
+    if #s > 3000 then s = string.sub(s, 1, 3000) .. "..." end
+    return s
+end
+local function parseList(s)
+    local out = {}
+    for tok in string.gmatch(tostring(s or ""), "[^,;\n]+") do
+        tok = trimStr(tok)
+        if tok ~= "" then out[#out + 1] = tok end
+    end
+    return out
+end
+
+----------------------------------------------------------------
+-- ไฟล์ / คลิปบอร์ด (ไฟล์เดียวต่อการกด + คัดลอกลงคลิปบอร์ด)
+----------------------------------------------------------------
+local function saveFile(name, text)
+    local wf = ex("writefile")
+    if not wf then return nil, "executor ไม่มี writefile" end
+    local mf, isf = ex("makefolder"), ex("isfolder")
+    pcall(function() if mf and not (isf and isf(FOLDER)) then mf(FOLDER) end end)
+    local ok, err = pcall(wf, FOLDER .. "/" .. name, text)
+    if ok then return FOLDER .. "/" .. name end
+    local ok2 = pcall(wf, "TripleX_Hub_" .. name, text)
+    if ok2 then return "TripleX_Hub_" .. name end
+    return nil, tostring(err)
+end
+local function copyText(text)
+    local f = ex("setclipboard") or ex("toclipboard")
+    if not f then return false end
+    return (pcall(f, text))
+end
+local function stampName()
+    return os.date("%m%d_%H%M%S")
+end
+
+-- v4.1: ตัวช่วยกันค้าง
+-- cancelled = ผู้ใช้กด "หยุดดั้ม" · srcCache = ซอร์สที่ถอดแล้ว ใช้ร่วมกันทุกส่วนของการกดหนึ่งครั้ง (ไม่ถอดซ้ำ)
+local cancelled = false
+local srcCache = setmetatable({}, { __mode = "k" })
+local MAX_BYTECODE = 200000 -- ไบต์ (v4.2 ลดจาก 400000) · ข้ามสคริปต์ใหญ่ในทุกเส้นทางยกเว้นพาธที่พิมพ์เอง (ต้องมี getscriptbytecode)
+local statHuge = 0
+local noDecompile = false -- v4.4.1: decompile ตัวใดค้างเกินเวลา = ปิด decompile ที่เหลือของงานนั้น (ส่วนอื่นทำต่อ)
+local softNotes = {}
+local function resetRun()
+    cancelled = false
+    statHuge = 0
+    noDecompile = false
+    softNotes = {}
+    srcCache = setmetatable({}, { __mode = "k" })
+end
+-- คืนฟังก์ชันที่ yield เมื่อผ่านไป >= budget วินาทีนับจาก yield ครั้งก่อน (การถอดโค้ดตัวเดียวที่ช้าจะถูก yield ต่อทันที)
+local function slicer(budget)
+    local last = os.clock()
+    return function()
+        if os.clock() - last >= budget then
+            task.wait()
+            last = os.clock()
+        end
+    end
+end
+
+-- ===== v4.2 ตัวกันค้าง =====
+-- คลิปที่ส่งมา: HUD ของเกมหยุดนิ่งทั้งจอหลังกดปุ่ม = งานเดียวที่บล็อกยาว (ไม่ใช่แค่ UI ช้า)
+-- ที่มาของงานบล็อก (อ่านจากโค้ด v4.1): decompile() ทีละสคริปต์ติดกันโดยไม่ yield · GetDescendants() ของ Workspace ทั้งก้อน · require() ที่รอไม่จบ · InvokeServer ไม่มี timeout
+-- ยังยืนยันไม่ได้ว่าตัวไหนคือตัวที่ค้างในเครื่องคุณ → ใส่ทั้งตัวกันค้างและรอยเท้า (dump_progress.txt) ให้บอกตำแหน่งถ้ายังค้างอีก
+local BREAD = FOLDER .. "/dump_progress.txt"
+local haltReason = nil
+local SLOW_DECOMPILE = 6 -- วินาที · decompile ตัวเดียวช้ากว่านี้ = หยุดทั้งงานแล้วบันทึกเท่าที่ได้
+local function ensureFolder()
+    local mf, isf = ex("makefolder"), ex("isfolder")
+    pcall(function() if mf and not (isf and isf(FOLDER)) then mf(FOLDER) end end)
+end
+local function crumb(text)
+    local wf = ex("writefile")
+    if not wf then return end
+    pcall(wf, BREAD, os.date("%H:%M:%S") .. " " .. tostring(text))
+end
+-- ไฟล์รอยเท้าที่ไม่ขึ้นต้นด้วย DONE = งานครั้งก่อนไม่จบ (ค้างหรือถูกปิดกลางทาง) · คืนข้อความบรรทัดสุดท้าย
+function M.crashNote()
+    local rf, isf = ex("readfile"), ex("isfile")
+    if not (rf and isf) then return nil end
+    local okE, e = pcall(isf, BREAD)
+    if not (okE and e) then return nil end
+    local okR, txt = pcall(rf, BREAD)
+    if not okR or type(txt) ~= "string" or txt == "" then return nil end
+    if string.find(txt, "^%d+:%d+:%d+ DONE") then return nil end
+    return txt
+end
+-- เรียก fn ในเธรดแยก รอไม่เกิน sec วินาที · คืน (true, ผล) | (false, ข้อความ)
+local function callT(fn, sec)
+    local done, ok, res = false, nil, nil
+    task.spawn(function()
+        ok, res = pcall(fn)
+        done = true
+    end)
+    local t0 = os.clock()
+    while not done and os.clock() - t0 < sec do task.wait(0.05) end
+    if not done then return false, "timeout " .. sec .. " วินาที" end
+    return ok, res
+end
+-- เดินต้นไม้ทีละโหนดด้วย GetChildren (ไม่สร้างตารางลูกหลานก้อนเดียว) · yield ตามเวลา · visit(d) คืน true = หยุด
+local function eachDescendant(root, visit)
+    if not root then return true end
+    local slice, n = slicer(0.012), 0
+    local stack, sp = { root }, 1
+    while sp > 0 do
+        if cancelled or not alive then return false end
+        local node = stack[sp]
+        stack[sp] = nil
+        sp -= 1
+        local okK, kids = pcall(node.GetChildren, node)
+        if okK then
+            for i = 1, #kids do
+                local k = kids[i]
+                n += 1
+                if n % 150 == 0 then slice() end
+                if visit(k) then return false end
+                sp += 1
+                stack[sp] = k
+            end
+        end
+    end
+    return true
+end
+-- ขนาดรวมของ report แบบนับเพิ่มเฉพาะรายการใหม่ (แทน #table.concat(report) ที่ทำซ้ำทั้งก้อนทุกครั้ง)
+local function reportSize(report)
+    local n, sum = report._n or 0, report._sum or 0
+    for i = n + 1, #report do sum += #report[i] end
+    report._n, report._sum = #report, sum
+    return sum
+end
+local function header(title)
+    local who = "?"
+    local idf = ex("identifyexecutor")
+    if idf then pcall(function() who = tostring((idf())) end) end
+    return table.concat({
+        "# " .. title,
+        "# เวลา " .. os.date("%Y-%m-%d %H:%M:%S") .. " · PlaceId " .. tostring(game.PlaceId) .. " · PlaceVersion " .. tostring(game.PlaceVersion) .. " (ไฟล์ทำมาจาก " .. tostring(D.BUILD.PlaceVersion) .. ")",
+        "# executor " .. who .. " · decompile=" .. tostring(ex("decompile") ~= nil) .. " · hookmetamethod=" .. tostring(ex("hookmetamethod") ~= nil),
+        "",
+    }, "\n")
+end
+
+----------------------------------------------------------------
+-- SPY
+----------------------------------------------------------------
+local Spy = {
+    on = false, inbound = true, capRet = false, installed = false, why = "ยังไม่ได้ติดตั้ง",
+    watch = {}, lines = {}, t0 = os.clock(), count = 0, suppressed = 0,
+    only = {}, ignore = {}, conns = {}, remotes = 0,
+}
+local MAXLINES = 4000
+
+local function push(line)
+    local L = Spy.lines
+    L[#L + 1] = line
+    Spy.count += 1
+    if #L > MAXLINES + 200 then
+        local nl = {}
+        for i = 201, #L do nl[#nl + 1] = L[i] end
+        Spy.lines = nl
+    end
+end
+local function stamp() return string.format("%8.2f", os.clock() - Spy.t0) end
+
+local function passes(info)
+    local nm = info.lname
+    if #Spy.only > 0 then
+        local hit = false
+        for _, k in ipairs(Spy.only) do
+            if string.find(nm, k, 1, true) then hit = true break end
+        end
+        if not hit then return false end
+    end
+    for _, k in ipairs(Spy.ignore) do
+        if string.find(nm, k, 1, true) then return false end
+    end
+    return true
+end
+-- ตัวจำกัดอัตรา: remote ที่ยิงถี่เกิน 25 ครั้ง/วินาที บันทึกแค่ส่วนแรก แล้วนับที่ข้าม
+local function allow(key)
+    local now = os.clock()
+    local r = key.rate
+    if not r or now - r.t >= 1 then
+        local skipped = r and r.skipped or 0
+        key.rate = { t = now, n = 1, skipped = 0 }
+        return true, skipped
+    end
+    r.n += 1
+    if r.n > 25 then
+        r.skipped += 1
+        Spy.suppressed += 1
+        return false, 0
+    end
+    return true, 0
+end
+local function emit(dir, info, method, argStr, caller, ret, skipped)
+    local s = string.format("[%s] %s %s%s(%s)", stamp(), dir, info.path, method and (":" .. method) or "", argStr)
+    if caller then s = s .. "  <- " .. caller end
+    if ret then s = s .. "  => " .. ret end
+    if skipped and skipped > 0 then s = s .. "  (ข้ามไป " .. skipped .. " ครั้งที่ถี่เกิน)" end
+    push(s)
+end
+
+local function hookInbound(info)
+    if info.class ~= "RemoteEvent" and info.class ~= "UnreliableRemoteEvent" then return end
+    local c = info.remote.OnClientEvent:Connect(function(...)
+        if not (alive and Spy.on and Spy.inbound) then return end
+        if not passes(info) then return end
+        local okA, go, skipped = pcall(allow, info.inKey)
+        if not (okA and go) then return end
+        local okS, s = pcall(serArgs, table.pack(...))
+        emit("<-", info, nil, okS and s or "<ser error>", nil, nil, skipped)
+    end)
+    Spy.conns[#Spy.conns + 1] = c
+end
+local function addRemote(inst)
+    local okC, c = pcall(function() return inst.ClassName end)
+    if not okC then return end
+    if c ~= "RemoteEvent" and c ~= "RemoteFunction" and c ~= "UnreliableRemoteEvent" then return end
+    if Spy.watch[inst] then return end
+    local path = fullName(inst)
+    local info = { remote = inst, class = c, path = path, lname = string.lower(path), inKey = {}, outKey = {} }
+    Spy.watch[inst] = info
+    Spy.remotes += 1
+    pcall(hookInbound, info)
+end
+local function scanRemotes()
+    for _, d in ipairs(RS:GetDescendants()) do addRemote(d) end
+    if not Spy.addedConn then
+        Spy.addedConn = RS.DescendantAdded:Connect(function(d) addRemote(d) end)
+        Spy.conns[#Spy.conns + 1] = Spy.addedConn
+    end
+end
+
+local function install()
+    if Spy.installed then return true end
+    local hmm, gnm = ex("hookmetamethod"), ex("getnamecallmethod")
+    if not (hmm and gnm) then
+        Spy.why = "executor ไม่มี hookmetamethod / getnamecallmethod (ขาเข้ายังจับได้)"
+        return false
+    end
+    local wrap = ex("newcclosure") or function(f) return f end
+    local cc, gcs, snm = ex("checkcaller"), ex("getcallingscript"), ex("setnamecallmethod")
+    local old
+    local okH, errH = pcall(function()
+        old = hmm(game, "__namecall", wrap(function(self, ...)
+            local method = gnm()
+            if not Spy.on or (method ~= "FireServer" and method ~= "InvokeServer") then return old(self, ...) end
+            local info = Spy.watch[self]
+            if not info or (cc and cc()) then return old(self, ...) end
+            local rec
+            if passes(info) then
+                local okA, go, skipped = pcall(allow, info.outKey)
+                if okA and go then
+                    local caller
+                    if gcs then
+                        local okC, sc = pcall(gcs)
+                        if okC and sc ~= nil then
+                            local okN, nm = pcall(fullName, sc)
+                            if okN then caller = nm end
+                        end
+                    end
+                    local okS, s = pcall(serArgs, table.pack(...))
+                    rec = { info = info, method = method, args = okS and s or "<ser error>", caller = caller, skipped = skipped }
+                end
+            end
+            if rec and method == "InvokeServer" and Spy.capRet then
+                if snm then snm(method) end
+                local res = table.pack(pcall(old, self, ...))
+                local retS
+                if res[1] then
+                    local rp = { n = res.n - 1 }
+                    for i = 2, res.n do rp[i - 1] = res[i] end
+                    local okR, s = pcall(serArgs, rp)
+                    retS = okR and s or "<ser error>"
+                else
+                    retS = "ERROR " .. tostring(res[2])
+                end
+                pcall(emit, "->", rec.info, rec.method, rec.args, rec.caller, retS, rec.skipped)
+                if res[1] then return table.unpack(res, 2, res.n) end
+                error(res[2], 0)
+            end
+            if rec then pcall(emit, "->", rec.info, rec.method, rec.args, rec.caller, nil, rec.skipped) end
+            if snm then snm(method) end
+            return old(self, ...)
+        end))
+    end)
+    if not okH or not old then
+        Spy.why = "hookmetamethod ล้มเหลว: " .. tostring(errH)
+        return false
+    end
+    Spy.installed = true
+    Spy.why = "ติดตั้งแล้ว"
+    return true
+end
+
+function M.spyStart(opt)
+    opt = opt or {}
+    if not Spy.watchScanned then scanRemotes() Spy.watchScanned = true end
+    Spy.inbound = opt.inbound ~= false
+    Spy.capRet = opt.capRet == true
+    local ok = install()
+    Spy.on = true
+    if ok then return true, ("Spy เปิดแล้ว · เฝ้า %d remote%s"):format(Spy.remotes, Spy.capRet and " · จับค่าตอบ InvokeServer" or "") end
+    return Spy.inbound, Spy.why .. (Spy.inbound and (" · เปิดเฉพาะขาเข้า (" .. Spy.remotes .. " remote)") or "")
+end
+function M.spyStop() Spy.on = false end
+function M.spyConfig(o)
+    if o.inbound ~= nil then Spy.inbound = o.inbound end
+    if o.capRet ~= nil then Spy.capRet = o.capRet end
+    if o.only ~= nil then Spy.only = {} for _, k in ipairs(parseList(o.only)) do Spy.only[#Spy.only + 1] = string.lower(k) end end
+    if o.ignore ~= nil then Spy.ignore = {} for _, k in ipairs(parseList(o.ignore)) do Spy.ignore[#Spy.ignore + 1] = string.lower(k) end end
+end
+function M.spyMark(label)
+    label = trimStr(label)
+    if label == "" then label = "MARK" end
+    push(string.format("[%s] ===== MARK: %s =====", stamp(), label))
+end
+function M.spyClear() Spy.lines = {} Spy.count = 0 Spy.suppressed = 0 Spy.t0 = os.clock() end
+function M.spyStatus()
+    return {
+        on = Spy.on, installed = Spy.installed, why = Spy.why, remotes = Spy.remotes,
+        lines = #Spy.lines, count = Spy.count, suppressed = Spy.suppressed,
+    }
+end
+function M.spyTail(n, w)
+    local L, out = Spy.lines, {}
+    w = w or 220
+    for i = math.max(1, #L - n + 1), #L do
+        local line = L[i]
+        if #line > w then line = string.sub(line, 1, w) .. "..." end
+        out[#out + 1] = line
+    end
+    return table.concat(out, "\n")
+end
+function M.spyExport()
+    local text = header("TripleX Spy log (" .. #Spy.lines .. " บรรทัด · ข้ามเพราะถี่ " .. Spy.suppressed .. ")")
+        .. "# -> = ขาออก (เกมเรียกหา server) · <- = ขาเข้า (server ส่งมาหาเรา) · => = ค่าที่ server ตอบ (เมื่อเปิดจับค่าตอบ)\n"
+        .. "# ตัวกรอง only=[" .. table.concat(Spy.only, ",") .. "] ignore=[" .. table.concat(Spy.ignore, ",") .. "]\n\n"
+        .. table.concat(Spy.lines, "\n") .. "\n"
+    local path, err = saveFile("spy_" .. stampName() .. ".txt", text)
+    local copied = copyText(text)
+    return { path = path, err = err, copied = copied, size = #text, lines = #Spy.lines }
+end
+
+----------------------------------------------------------------
+-- DUMP
+----------------------------------------------------------------
+local function lowerRoot(seg)
+    local s = string.lower(seg)
+    local map = { workspace = "Workspace", replicatedstorage = "ReplicatedStorage", replicatedfirst = "ReplicatedFirst",
+        starterplayer = "StarterPlayer", startergui = "StarterGui", lighting = "Lighting", players = "Players" }
+    if s == "game" then return game end
+    if s == "playerscripts" then return lp:FindFirstChild("PlayerScripts") end
+    if s == "playergui" then return lp:FindFirstChild("PlayerGui") end
+    if s == "backpack" then return lp:FindFirstChild("Backpack") end
+    if s == "character" then return lp.Character end
+    if s == "starterplayerscripts" then
+        local sp = game:GetService("StarterPlayer")
+        return sp:FindFirstChild("StarterPlayerScripts")
+    end
+    if map[s] then
+        local ok, svc = pcall(game.GetService, game, map[s])
+        if ok then return svc end
+    end
+    return nil
+end
+local function childCI(parent, seg)
+    local c = parent:FindFirstChild(seg)
+    if c then return c end
+    local low = string.lower(seg)
+    for _, k in ipairs(parent:GetChildren()) do
+        if string.lower(k.Name) == low then return k end
+    end
+    return nil
+end
+-- "ReplicatedStorage.Shared.ReelSim" / "PlayerScripts.Fishing.Minigame" / "Workspace.RubberJob"
+local function resolvePath(text)
+    local segs = {}
+    for seg in string.gmatch(text, "[^%./]+") do segs[#segs + 1] = trimStr(seg) end
+    if #segs < 2 then return nil end
+    local cur = lowerRoot(segs[1])
+    if not cur then return nil end
+    for i = 2, #segs do
+        cur = childCI(cur, segs[i])
+        if not cur then return nil end
+    end
+    return cur
+end
+local function classPrio(d)
+    if d:IsA("LuaSourceContainer") then return 1 end
+    if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") or d:IsA("UnreliableRemoteEvent") then return 2 end
+    if d:IsA("Folder") or d:IsA("Model") or d:IsA("Configuration") then return 3 end
+    if d:IsA("ValueBase") then return 4 end
+    return 5
+end
+-- ค้นตามชื่อ: ชื่อตรงก่อน ไม่มีค่อยค้นแบบมีคำนั้นอยู่ · เรียงสคริปต์ → remote → โฟลเดอร์ · ตัดลูกหลานของตัวที่เลือกแล้ว
+local function nameRoots(withWorkspace)
+    local out = {}
+    local function add(r) if r then out[#out + 1] = r end end
+    add(RS) add(lp:FindFirstChild("PlayerScripts")) add(lp:FindFirstChild("PlayerGui"))
+    add(game:GetService("ReplicatedFirst")) add(game:GetService("StarterPlayer")) add(game:GetService("StarterGui"))
+    if withWorkspace ~= false then add(game:GetService("Workspace")) end
+    return out
+end
+-- v4.1: สแกนทุกชื่อในรอบเดียว (แทนสแกนทั้งเกมทีละชื่อ) · คืน { [lowerName] = { exact = {}, sub = {} } }
+local function prescanNames(terms, progress, withWorkspace)
+    local hits, lows = {}, {}
+    for _, t in ipairs(terms) do
+        local lw = string.lower(t)
+        if not hits[lw] then hits[lw] = { exact = {}, sub = {} } lows[#lows + 1] = lw end
+    end
+    if #lows == 0 then return hits end
+    -- v4.2: ไม่สแกน Workspace ในดั้มเดียวครบ (ชื่อที่หาเป็นสคริปต์/โมดูล/remote ซึ่งอยู่นอก Workspace) · พาธที่ขึ้นต้น Workspace. ยังหาได้ตรงๆ
+    for _, root in ipairs(nameRoots(withWorkspace == true)) do
+        if cancelled then break end
+        progress("ดัชนีชื่อ " .. tostring(root.Name))
+        crumb("prescan " .. tostring(root.Name))
+        eachDescendant(root, function(d)
+            local nm = string.lower(d.Name)
+            for _, lw in ipairs(lows) do
+                if nm == lw then
+                    local h = hits[lw].exact h[#h + 1] = d
+                elseif string.find(nm, lw, 1, true) then
+                    local h = hits[lw].sub h[#h + 1] = d
+                end
+            end
+        end)
+    end
+    return hits
+end
+local function searchName(term, limit, opt)
+    local low = string.lower(term)
+    local pre = opt and opt._nameHits and opt._nameHits[low]
+    local exact, sub = {}, {}
+    if pre then
+        exact, sub = pre.exact, pre.sub
+    else
+        for _, root in ipairs(nameRoots(true)) do
+            if cancelled then break end
+            crumb("search " .. term .. " in " .. tostring(root.Name))
+            eachDescendant(root, function(d)
+                local nm = string.lower(d.Name)
+                if nm == low then exact[#exact + 1] = d
+                elseif string.find(nm, low, 1, true) then sub[#sub + 1] = d end
+            end)
+        end
+    end
+    local pool = #exact > 0 and exact or sub
+    local keyed = {}
+    for _, d in ipairs(pool) do keyed[#keyed + 1] = { d = d, p = classPrio(d), len = #fullName(d) } end
+    table.sort(keyed, function(a, b)
+        if a.p ~= b.p then return a.p < b.p end
+        return a.len < b.len
+    end)
+    local kept = {}
+    local total = #keyed
+    for _, k in ipairs(keyed) do
+        local covered = false
+        for _, e in ipairs(kept) do
+            if k.d:IsDescendantOf(e) then covered = true break end
+        end
+        if not covered then
+            kept[#kept + 1] = k.d
+            if #kept >= limit then break end
+        end
+    end
+    return kept, total, #exact > 0 and "ชื่อตรง" or "ชื่อมีคำนี้"
+end
+
+local function constDump(inst)
+    local gsc = ex("getscriptclosure")
+    local gcst = ex("getconstants") or dbgf("getconstants")
+    local gpr = ex("getprotos") or dbgf("getprotos")
+    if not (gsc and gcst) then return "-- ไม่มี decompile และไม่มี getscriptclosure/getconstants → ดึงเนื้อหาสคริปต์ไม่ได้" end
+    local okF, f = pcall(gsc, inst)
+    if not okF or typeof(f) ~= "function" then return "-- getscriptclosure ล้มเหลว: " .. tostring(f) end
+    local out, budget = { "-- constants dump (ใช้แทน decompile): ข้อความ/ตัวเลขคงที่ในสคริปต์ ไม่ใช่โค้ด" }, { n = 0 }
+    local function walk(fn, label, depth)
+        if budget.n > 80 or depth > 3 then return end
+        budget.n += 1
+        local okC, cs = pcall(gcst, fn)
+        if okC and type(cs) == "table" then
+            local vals = {}
+            for _, c in pairs(cs) do
+                local t = type(c)
+                if t == "string" or t == "number" or t == "boolean" then vals[#vals + 1] = ser(c) end
+                if #vals >= 120 then vals[#vals + 1] = "..." break end
+            end
+            out[#out + 1] = label .. ": " .. table.concat(vals, ", ")
+        end
+        if gpr then
+            local okP, ps = pcall(gpr, fn)
+            if okP and type(ps) == "table" then
+                for i, p in ipairs(ps) do walk(p, label .. "/p" .. i, depth + 1) end
+            end
+        end
+    end
+    walk(f, "main", 0)
+    return table.concat(out, "\n")
+end
+local DECOMPILE_TIMEOUT = 10 -- วินาที · ค่าที่เลือกเอง ยังไม่ได้วัดบนเครื่องคุณ
+local MAX_DIRECT = 500000        -- ไบต์ · เพดาน bytecode ของพาธที่พิมพ์เอง (ค่าที่เลือกเอง ยังไม่ได้วัด) · เกิน = ใช้ค่าคงที่แทน decompile
+local function sourceOfRaw(inst)
+    local dec = ex("decompile")
+    local note = {}
+    if dec and not noDecompile then
+        local nm = fullName(inst)
+        crumb("decompile " .. nm)
+        task.wait() -- ให้ UI วาดเฟรมก่อนเข้างานที่บล็อก
+        -- เธรดแยก + timeout: ถ้า decompile ของ executor นี้ yield ได้ จะไม่ค้างทั้งเกม (ถ้ามันบล็อกตรงๆ ตัวกันค้างนี้ช่วยไม่ได้ → ดูเพดาน bytecode ใน sourceOf)
+        local ok, src = callT(function() return dec(inst) end, DECOMPILE_TIMEOUT)
+        if ok and type(src) == "string" and #src > 0 then return src end
+        if not ok and string.find(tostring(src), "^timeout") then
+            noDecompile = true
+            softNotes[#softNotes + 1] = ("decompile %s ค้างเกิน %d วินาที → ปิด decompile ที่เหลือของงานนี้ (ใช้ค่าคงที่แทน) ส่วนอื่นทำต่อ"):format(nm, DECOMPILE_TIMEOUT)
+        end
+        note[#note + 1] = "-- decompile ล้มเหลว: " .. tostring(src)
+    elseif dec then
+        note[#note + 1] = "-- ข้าม decompile (ตัวก่อนหน้าในงานนี้ค้างเกินเวลา)"
+    else
+        note[#note + 1] = "-- executor ไม่มี decompile"
+    end
+    note[#note + 1] = constDump(inst)
+    return table.concat(note, "\n")
+end
+
+-- skipHuge ~= false → ข้ามสคริปต์ bytecode > MAX_BYTECODE · directCap (พาธที่พิมพ์เอง) → ข้ามเมื่อ > directCap แล้วใช้ค่าคงที่แทน
+local function sourceOf(inst, skipHuge, directCap)
+    local cached = srcCache[inst]
+    if cached ~= nil then return cached end
+    local limit = directCap or ((skipHuge ~= false) and MAX_BYTECODE or nil)
+    if limit then
+        local gb = ex("getscriptbytecode")
+        if gb then
+            local okB, bc = pcall(gb, inst)
+            if okB and type(bc) == "string" and #bc > limit then
+                statHuge += 1
+                local msg = ("-- ข้าม decompile: bytecode ใหญ่ %d ไบต์ (เพดาน %d)"):format(#bc, limit)
+                if directCap then
+                    msg = msg .. " · ใช้ค่าคงที่แทน (ปรับ MAX_DIRECT ใน Tools/DumpSpy ถ้าจะถอดเต็ม)\n" .. constDump(inst)
+                else
+                    msg = msg .. " · ดัมพ์ด้วยพาธเต็มถ้าต้องการสคริปต์นี้"
+                end
+                srcCache[inst] = msg
+                return msg
+            end
+        end
+    end
+    local src = sourceOfRaw(inst)
+    srcCache[inst] = src
+    return src
+end
+local function propBits(d)
+    local bits = {}
+    local okB = pcall(function()
+        if d:IsA("BasePart") then bits[#bits + 1] = "pos=" .. ser(d.Position) end
+        if d:IsA("ProximityPrompt") then
+            bits[#bits + 1] = ("act=%s obj=%s hold=%s dist=%s en=%s"):format(ser(d.ActionText), ser(d.ObjectText), num(d.HoldDuration), num(d.MaxActivationDistance), tostring(d.Enabled))
+        end
+        if d:IsA("ValueBase") then bits[#bits + 1] = "value=" .. ser(d.Value) end
+        local attrs, n = {}, 0
+        for k, v in pairs(d:GetAttributes()) do
+            n += 1
+            if n > 14 then attrs[#attrs + 1] = "..." break end
+            attrs[#attrs + 1] = k .. "=" .. ser(v)
+        end
+        if #attrs > 0 then table.sort(attrs) bits[#bits + 1] = "attrs{" .. table.concat(attrs, ", ") .. "}" end
+        local tags = CS:GetTags(d)
+        if #tags > 0 then bits[#bits + 1] = "tags[" .. table.concat(tags, ",") .. "]" end
+    end)
+    if not okB then bits[#bits + 1] = "(อ่านคุณสมบัติไม่ได้)" end
+    return table.concat(bits, " ")
+end
+local function spyLinesFor(path)
+    local hits = {}
+    for i = #Spy.lines, 1, -1 do
+        if string.find(Spy.lines[i], path, 1, true) then
+            hits[#hits + 1] = Spy.lines[i]
+            if #hits >= 8 then break end
+        end
+    end
+    return hits
+end
+
+-- opt = { depth, cap, requireMods, decompChildren, progress = fn(text) }
+local function dumpInstance(inst, opt, direct)
+    local out = {}
+    local path = fullName(inst)
+    out[#out + 1] = ("\n===== %s [%s] ====="):format(path, inst.ClassName)
+    local bits = propBits(inst)
+    if bits ~= "" then out[#out + 1] = bits end
+    if inst:IsA("LuaSourceContainer") then
+        if opt.progress then opt.progress("ถอดโค้ด " .. path) end
+        out[#out + 1] = "-- SOURCE (" .. inst.ClassName .. ")"
+        local dcap = (direct and opt.skipHugeDirect ~= true) and (tonumber(opt.directMax) or MAX_DIRECT) or nil
+        out[#out + 1] = sourceOf(inst, (not direct) or opt.skipHugeDirect == true, dcap)
+        if inst:IsA("ModuleScript") and opt.requireMods then
+            local ok, v = callT(function() return require(inst) end, 8) -- v4.2: require ที่รอไม่จบไม่ทำให้ดัมพ์ค้าง
+            out[#out + 1] = "-- require() => " .. (ok and ser(v, 0, nil) or ("ล้มเหลว: " .. tostring(v)))
+        end
+    else
+        if inst:IsA("RemoteEvent") or inst:IsA("RemoteFunction") or inst:IsA("UnreliableRemoteEvent") then
+            local rel = string.gsub(path, "^ReplicatedStorage%.", "")
+            local verified = "ไม่อยู่ใน GameData.REMOTES"
+            for name, r in pairs(D.REMOTES) do
+                if r.path == rel then verified = ("GameData.%s verified=%s%s"):format(name, tostring(r.verified), r.sig and (" sig=" .. r.sig) or "") end
+            end
+            out[#out + 1] = "-- remote · " .. verified
+            local h = spyLinesFor(path)
+            if #h > 0 then
+                out[#out + 1] = "-- จาก Spy ล่าสุด (ใหม่→เก่า):"
+                for _, l in ipairs(h) do out[#out + 1] = l end
+            else
+                out[#out + 1] = "-- ยังไม่มีในล็อก Spy (เปิด Spy แล้วทำสิ่งนั้นในเกม)"
+            end
+        end
+        -- ต้นไม้ลูก
+        local cap, maxDepth, count = opt.cap or 400, opt.depth or 4, 0
+        local scripts = {}
+        local function walk(node, depth)
+            if depth > maxDepth then return end
+            for _, c in ipairs(node:GetChildren()) do
+                count += 1
+                if count > cap then return end
+                if count % 150 == 0 then task.wait() end
+                local line = string.rep("  ", depth) .. c.Name .. " [" .. c.ClassName .. "]"
+                local b = propBits(c)
+                if b ~= "" then line = line .. " " .. b end
+                out[#out + 1] = line
+                if c:IsA("LuaSourceContainer") then scripts[#scripts + 1] = c end
+                walk(c, depth + 1)
+                if count > cap then return end
+            end
+        end
+        walk(inst, 1)
+        if count > cap then out[#out + 1] = ("... ตัดที่ %d รายการ (เพิ่มเพดานได้ที่สไลเดอร์)"):format(cap) end
+        if opt.decompChildren and #scripts > 0 then
+            for i, sc in ipairs(scripts) do
+                if i > 12 then out[#out + 1] = "-- (ข้ามสคริปต์ที่เหลือ เกิน 12 ตัว)" break end
+                if opt.progress then opt.progress("ถอดโค้ด " .. fullName(sc)) end
+                out[#out + 1] = ("\n-- SOURCE %s [%s]"):format(fullName(sc), sc.ClassName)
+                out[#out + 1] = sourceOf(sc)
+            end
+        end
+    end
+    return table.concat(out, "\n")
+end
+
+local prescanGrep -- กำหนดค่าด้านล่าง (หลัง sweepScripts)
+local grepDump -- กำหนดค่าด้านล่าง (หลัง sweepScripts/splitLines) · term "grep:คำ"
+
+local function promptWorldPos(p)
+    local par = p.Parent
+    if not par then return nil end
+    if par:IsA("BasePart") then return par.Position end
+    if par:IsA("Attachment") then return par.WorldPosition end
+    if par:IsA("Model") then
+        local ok, cf = pcall(par.GetPivot, par)
+        if ok then return cf.Position end
+    end
+    return nil
+end
+
+-- ShopCatalog ตอบ TOO_FAR เมื่ออยู่ไกลร้าน → ยืนใกล้แม่ค้าชั่วคราวแล้วเรียก call() ใหม่ · คืน (ผลลัพธ์|nil, หมายเหตุ)
+-- ตำแหน่งร้านมาจาก GameData.PROMPTS.FishBuyer (NPC_fish_buyer ShopPrompt) · สมมติฐาน: ร้าน fish_market = แม่ค้าปลา (ยังไม่ยืนยัน)
+-- วางตัวละครกลับที่เดิมเสมอ
+local function readShopNear(shopId, call)
+    local def = D.PROMPTS and D.PROMPTS.FishBuyer
+    if shopId ~= "fish_market" or not def then return nil, "ไม่มีตำแหน่งร้านของ " .. shopId .. " ใน GameData · ยืนใกล้ร้านเองแล้วกดใหม่" end
+    local char = lp.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil, "ไม่มีตัวละคร" end
+    local wanted = {}
+    for _, n in ipairs(def.npcs or {}) do wanted[n] = true end
+    local bestPos, bestD
+    local function consider(d)
+        local pos = promptWorldPos(d)
+        if pos then
+            local dist = (pos - hrp.Position).Magnitude
+            if not bestD or dist < bestD then bestPos, bestD = pos, dist end
+        end
+    end
+    -- v4.2: หา ShopPrompt ตรงๆ จาก Workspace.RoleNPCs.<NPC>.HumanoidRootPart (พาธเดียวกับ AutoSell) ก่อน · ไม่เจอค่อยเดินต้นไม้แบบแบ่งช่วง
+    local npcs = workspace:FindFirstChild("RoleNPCs")
+    if npcs then
+        for n in pairs(wanted) do
+            local m = npcs:FindFirstChild(n)
+            local part = m and m:FindFirstChild("HumanoidRootPart")
+            local p = part and part:FindFirstChild(def.name)
+            if p and p:IsA("ProximityPrompt") then consider(p) end
+        end
+    end
+    if not bestPos then
+        eachDescendant(workspace, function(d)
+            if d.Name == def.name and d:IsA("ProximityPrompt") then
+                local m = d:FindFirstAncestorWhichIsA("Model")
+                if m and wanted[m.Name] then consider(d) end
+            end
+        end)
+    end
+    if not bestPos then return nil, "ไม่พบ prompt " .. tostring(def.name) .. " ของ NPC แม่ค้าปลาใน Workspace" end
+    local home = char:GetPivot()
+    local away = hrp.Position - bestPos
+    local flat = Vector3.new(away.X, 0, away.Z)
+    local dir = flat.Magnitude > 0.1 and flat.Unit or Vector3.new(0, 0, 1)
+    local okT = pcall(function() char:PivotTo(CFrame.new(bestPos + dir * 3)) end)
+    if not okT then return nil, "ย้ายตัวละครไม่ได้" end
+    task.wait(1)
+    local ok, res = pcall(call)
+    pcall(function() char:PivotTo(home) end)
+    if not ok then return nil, "InvokeServer ล้มเหลว: " .. tostring(res) end
+    return res, ("ย้ายไปยืนใกล้แม่ค้าปลา (ห่างจากจุดเดิม %.0f stud) ชั่วคราว แล้วกลับที่เดิม · สมมติฐาน: ร้าน fish_market อยู่ที่ NPC แม่ค้าปลา"):format(bestD)
+end
+
+local function shopLines(shopId, res)
+    local out = { "## shop:" .. shopId .. " · ShopCatalog(" .. shopId .. ", true) =>\n" .. ser(res, 0, nil) }
+    if type(res) == "table" and type(res.data) == "table" and type(res.data.items) == "table" then
+        out[#out + 1] = "-- รายการสินค้าทั้งหมด (แยกบรรทัด ไม่ตัดที่ 40 รายการ):"
+        local n = 0
+        for k, item in pairs(res.data.items) do
+            n += 1
+            if n > 300 then out[#out + 1] = "...ตัดที่ 300" break end
+            out[#out + 1] = ("  items[%s] = %s"):format(tostring(k), ser(item, 0, nil))
+        end
+    end
+    return table.concat(out, "\n")
+end
+
+-- อ่านรายการสินค้าร้าน (ShopCatalog(shopId, true) ตาม Spy.txt)
+local function shopDump(shopId, opt)
+    local r = RS:FindFirstChild("Remotes") and RS.Remotes:FindFirstChild("ShopCatalog")
+    if not r then return "## shop:" .. shopId .. " · ไม่พบ Remotes.ShopCatalog" end
+    local call = function() -- v4.2: InvokeServer มี timeout 10 วิ (เดิมรอไม่จำกัด)
+        local okC, resC = callT(function() return r:InvokeServer(shopId, true) end, 10)
+        if not okC then error(resC, 0) end
+        return resC
+    end
+    local ok, res = pcall(call)
+    if not ok then return "## shop:" .. shopId .. " · InvokeServer ล้มเหลว: " .. tostring(res) end
+    if type(res) == "table" and res.ok == false and res.key == "TOO_FAR" and not (opt and opt.noApproach) then
+        local res2, note = readShopNear(shopId, call)
+        if res2 ~= nil then return "-- " .. note .. "\n" .. shopLines(shopId, res2) end
+        return shopLines(shopId, res) .. "\n-- TOO_FAR และยืนใกล้ร้านอัตโนมัติไม่สำเร็จ: " .. tostring(note)
+    end
+    return shopLines(shopId, res)
+end
+
+local function dumpTerm(term, opt, report)
+    term = trimStr(term)
+    if term == "" then return end
+    local shop = string.match(term, "^shop:(.+)$")
+    if shop then report[#report + 1] = "\n" .. shopDump(trimStr(shop), opt) return end
+    local grepTerm = string.match(term, "^grep:(.+)$")
+    if grepTerm then grepDump(trimStr(grepTerm), opt, report) return end
+    local pathLike = string.find(term, "[%./]") ~= nil
+    local direct = pathLike and resolvePath(term) or nil
+    if direct then
+        report[#report + 1] = "\n##### [" .. term .. "] ตรงตามพาธ"
+        report[#report + 1] = dumpInstance(direct, opt, true)
+        return
+    end
+    if pathLike then
+        -- v4.1: พาธที่ resolve ไม่ได้ ไม่ต้องไล่สแกนทั้งเกมหาชื่อที่มีจุด (เดิมสแกนเปล่าๆ ทุกครั้ง)
+        report[#report + 1] = "\n##### [" .. term .. "] ไม่พบพาธนี้ในเกม (ตรวจชื่อแต่ละท่อน หรือพิมพ์ชื่อสั้นๆ แทน)"
+        return
+    end
+    if opt.progress then opt.progress("ค้นชื่อ " .. term) end
+    local found, total, mode = searchName(term, opt.limit or 25, opt)
+    report[#report + 1] = ("\n##### [%s] พบ %d รายการ (%s) แสดง %d"):format(term, total, mode, #found)
+    if #found == 0 then
+        report[#report + 1] = "ไม่พบ · ลองพิมพ์พาธเต็ม เช่น ReplicatedStorage.Shared.ReelSim หรือชื่อสั้นกว่านี้"
+        return
+    end
+    for _, inst in ipairs(found) do
+        if cancelled then return end
+        report[#report + 1] = dumpInstance(inst, opt)
+        if opt.sizeCap and reportSize(report) > opt.sizeCap then
+            report[#report + 1] = "\n-- หยุด: ไฟล์เกินเพดานขนาด (ลดจำนวนชื่อหรือเปิดตัวเลือกให้น้อยลงแล้วแยกดัมพ์)"
+            return
+        end
+    end
+end
+
+-- ชื่อ → ผลลัพธ์ไฟล์เดียว · คืน { path, copied, size, text }
+function M.dump(label, terms, opt)
+    opt = opt or {}
+    opt.sizeCap = opt.sizeCap or 3000000
+    resetRun()
+    haltReason = nil
+    ensureFolder()
+    crumb("dump เริ่ม " .. tostring(label))
+    local t0 = os.clock()
+    local rawProgress = opt.progress or function() end
+    local function progress(txt) rawProgress(("[%ds] %s"):format(math.floor(os.clock() - t0), txt)) end
+    opt.progress = progress
+    opt._deadline = os.clock() + (tonumber(opt.deadlineSec) or 150)
+    local safe = string.gsub(tostring(label), "[^%w_]", "_")
+    local fname = "dump_" .. safe .. "_" .. stampName() .. ".txt"
+    local report = { header("TripleX Dump · " .. label), "# ชื่อที่ขอ: " .. table.concat(terms, " | ") }
+    local savedPath, saveErr
+    -- v4.4.1: เขียนไฟล์ชื่อเดียวกันทับทุกครั้งหลังจบแต่ละชื่อ → ต่อให้เกมถูกปิดกลางทางก็ยังเหลือฉบับระหว่างทาง
+    local function checkpoint(why)
+        local p, e = saveFile(fname, table.concat(report, "\n") .. "\n")
+        if p then savedPath, saveErr = p, nil else saveErr = e end
+        crumb("saved " .. tostring(why))
+    end
+    checkpoint("เริ่ม")
+
+    -- v4.4.1: ชื่อสั้นสแกนรอบเดียวรวมกัน · คำ grep ตรวจ bytecode รอบเดียวรวมกัน (แทนสแกน/ถอดโค้ดทั้งเกมต่อทีละชื่อ)
+    local nameTerms, grepTerms, seenG = {}, {}, {}
+    for _, t in ipairs(terms) do
+        local tt = trimStr(t)
+        local g = string.match(tt, "^grep:(.+)$")
+        if g then
+            g = trimStr(g)
+            if g ~= "" and not seenG[g] then seenG[g] = true grepTerms[#grepTerms + 1] = g end
+        elseif tt ~= "" and not string.match(tt, "^shop:") and not string.find(tt, "[%./]") then
+            nameTerms[#nameTerms + 1] = tt
+        end
+    end
+    if #nameTerms > 0 then
+        local okP, res = pcall(prescanNames, nameTerms, progress, label == "custom")
+        if okP then opt._nameHits = res
+        else report[#report + 1] = "\n-- ดัชนีชื่อล้มเหลว (ใช้ค้นทีละชื่อแบบเดิม): " .. tostring(res) end
+    end
+    if #grepTerms > 0 and not cancelled and alive then
+        local okG, res = pcall(prescanGrep, grepTerms, opt)
+        if okG then opt._grepPre = res
+        else report[#report + 1] = "\n-- ดัชนี bytecode ล้มเหลว (ใช้ถอดโค้ดแบบเดิม): " .. tostring(res) end
+    end
+
+    for _, t in ipairs(terms) do
+        if not alive or cancelled then break end
+        local ok, err = pcall(dumpTerm, t, opt, report)
+        if not ok then report[#report + 1] = "\n##### [" .. tostring(t) .. "] ผิดพลาด: " .. tostring(err) end
+        checkpoint(t)
+        task.wait()
+    end
+    for _, n in ipairs(softNotes) do report[#report + 1] = "\n-- " .. n end
+    if haltReason then report[#report + 1] = "\n-- หยุดกลางทาง: " .. haltReason
+    elseif cancelled then report[#report + 1] = "\n-- ผู้ใช้กดหยุด: ผลอาจไม่ครบทุกชื่อ" end
+    local text = table.concat(report, "\n") .. "\n"
+    local path, err = saveFile(fname, text)
+    if not path and savedPath then
+        path, err = savedPath .. " (บันทึกครั้งสุดท้ายไม่สำเร็จ ได้เฉพาะฉบับระหว่างทาง)", nil
+    elseif not path then
+        err = err or saveErr
+    end
+    local clipSkipped = #text > 300000 -- v4.2: ลดจาก 1.5MB (setclipboard ก้อนใหญ่บนมือถือค้างได้) · ไฟล์ยังเก็บครบ
+    local copied = (not clipSkipped) and copyText(text) or false
+    crumb("DONE dump " .. tostring(label))
+    resetRun()
+    return { path = path, err = err, copied = copied, size = #text, clipSkipped = clipSkipped }
+end
+
+----------------------------------------------------------------
+-- SWEEP: ดั้มเดียวครบ → ไฟล์เดียว
+--  A) ซอร์สโมดูลที่ยังขาด (M.PRESETS ทุกชุด + ชื่อพิเศษ)
+--  B) ค้นตัวเรียก remote/คำสำคัญในซอร์สทุกสคริปต์ฝั่ง client (PlayerScripts/PlayerGui/ReplicatedStorage/ReplicatedFirst) พร้อมบริบท ±6 บรรทัด
+--  C) สำรวจ ProximityPrompt ใน Workspace จัดกลุ่ม (ชนิดต้นไม้/ชื่อ/ActionKey/ถือกี่วิ) — ใช้หา flow มะพร้าว/ปาล์ม/ทุเรียน
+--  D) attribute ของผู้เล่น/ReplicatedStorage/Workspace
+-- จำกัด: ค้นได้เฉพาะโค้ดฝั่ง client · ถ้า executor decompile ไม่ได้จะค้นได้แค่ค่าคงที่ (constants) · ตัวเรียกที่อยู่ฝั่ง server หรือสร้างชื่อ remote แบบต่อสตริง จะไม่เจอ → ต้องใช้ Spy
+----------------------------------------------------------------
+M.SWEEP_GREP = {
+    "SellFruit", "FeedCage", "CoconutClimb", "SackCatch", "DurianClimb", "ShopBuy",
+    "FeedBag", "feed_bag", "Chisel", "SteerFloat", "VehicleSeatInput", "TakeFromBasket", "RubberJob",
+    "CoconutTrunk", "TwistBegin", "CageFeedPrompt",
+    "FUEL_HOSE_HINT", "RefuelPrompt", "HosePrompt", "BottleBuyPrompt", "DailyAction", -- v4.2: จากล็อก Spy 2026-12-01 (น้ำมัน/รางวัลรายวัน)
+}
+
+local function sweepScripts()
+    -- v4.2: เรียง PlayerScripts → ReplicatedStorage → ReplicatedFirst → PlayerGui (UI เยอะสุด อยู่ท้าย) และเดินต้นไม้แบบแบ่งช่วง
+    local roots = { lp:FindFirstChild("PlayerScripts"), RS, game:GetService("ReplicatedFirst"), lp:FindFirstChild("PlayerGui") }
+    local out, seen = {}, {}
+    for i = 1, 4 do
+        local r = roots[i]
+        if r then
+            crumb("list scripts " .. tostring(r.Name))
+            eachDescendant(r, function(d)
+                if (d:IsA("LocalScript") or d:IsA("ModuleScript")) and not seen[d] then
+                    local fn = fullName(d)
+                    if not string.find(fn, "ReplicatedStorage.Assets", 1, true) then
+                        seen[d] = true
+                        out[#out + 1] = d
+                    end
+                end
+            end)
+        end
+    end
+    return out
+end
+
+local function splitLines(src)
+    local lines = {}
+    for line in string.gmatch(src .. "\n", "([^\n]*)\n") do lines[#lines + 1] = line end
+    return lines
+end
+
+local function attrLines(inst, prefix)
+    local out = {}
+    local ok, attrs = pcall(function() return inst:GetAttributes() end)
+    if not ok or type(attrs) ~= "table" then return out end
+    local names = {}
+    for k in pairs(attrs) do names[#names + 1] = k end
+    table.sort(names)
+    for _, k in ipairs(names) do
+        local v = attrs[k]
+        local s = (type(v) == "number") and num(v) or tostring(v)
+        out[#out + 1] = prefix .. k .. " = " .. s
+    end
+    return out
+end
+
+-- v4.4.1: ดัชนีคำใน bytecode ของทุกสคริปต์รอบเดียว (ชื่อ remote/สตริงอยู่ในตารางค่าคงที่ของ bytecode เป็นข้อความตรงๆ) → grepDump ถอดโค้ดเฉพาะตัวที่มีคำนั้น
+-- สมมติฐานที่ยังไม่ได้ตรวจบน executor คุณ: getscriptbytecode คืน bytecode ไม่บีบอัด · ตรวจเบื้องต้นด้วยคำ WaitForChild/GetService/FindFirstChild ถ้าไม่เจอเลยสักสคริปต์ = ไม่ใช้ดัชนี (คืน nil แล้วถอดโค้ดแบบเดิม)
+-- ข้อจำกัด: จับได้เฉพาะคำที่เป็นสตริง/ค่าคงที่ (เช่นชื่อ remote ใน "..." ) · ชื่อตัวแปรเฉยๆ ที่ไม่ใช่สตริงอาจไม่อยู่ใน bytecode
+prescanGrep = function(needles, opt)
+    local gb = ex("getscriptbytecode")
+    if not gb or #needles == 0 then return nil end
+    opt._scripts = opt._scripts or sweepScripts()
+    local scripts = opt._scripts
+    local maxScripts = tonumber(opt.maxScripts) or 900
+    local hits = {}
+    for _, nd in ipairs(needles) do hits[nd] = {} end
+    local scanned, readFail, sane, complete = 0, 0, 0, true
+    for i, sc in ipairs(scripts) do
+        if not alive or cancelled or i > maxScripts or os.clock() > (opt._deadline or math.huge) then complete = false break end
+        if i % 8 == 0 then
+            if opt.progress then opt.progress(("ดัชนีคำใน bytecode %d/%d"):format(i, math.min(#scripts, maxScripts))) end
+            task.wait()
+        end
+        local okB, bc = pcall(gb, sc)
+        if okB and type(bc) == "string" and #bc > 0 then
+            scanned += 1
+            if string.find(bc, "WaitForChild", 1, true) or string.find(bc, "GetService", 1, true) or string.find(bc, "FindFirstChild", 1, true) then sane += 1 end
+            for _, nd in ipairs(needles) do
+                if string.find(bc, nd, 1, true) then local h = hits[nd] h[#h + 1] = sc end
+            end
+        else
+            readFail += 1
+        end
+    end
+    if scanned == 0 or sane == 0 then return nil end
+    return { hits = hits, scanned = scanned, total = #scripts, readFail = readFail, complete = complete and #scripts <= maxScripts }
+end
+
+-- term "grep:คำ" → ค้นคำ (ตัวพิมพ์ตรง ไม่ใช่ pattern) ในซอร์สสคริปต์ client ทั้งเกม แล้วแนบซอร์สของสคริปต์ที่เจอ
+-- เล็ก (<= opt.grepFullMax ไบต์) = ซอร์สเต็ม · ใหญ่ = ±40 บรรทัดรอบจุดที่เจอ · แคชซอร์สต่อการกดหนึ่งครั้ง (หลายคำไม่ต้องถอดซ้ำ)
+-- จำกัด: ค้นได้เฉพาะโค้ด client · ถ้า decompile ไม่ได้จะค้นได้แค่ค่าคงที่ · ชื่อ remote ที่ต่อสตริงเอาไม่เจอ → ต้องใช้ Spy
+grepDump = function(needle, opt, report)
+    opt._srcCache = opt._srcCache or {}
+    opt._scripts = opt._scripts or sweepScripts()
+    local scripts = opt._scripts
+    local cache = opt._srcCache
+    local maxScripts = tonumber(opt.maxScripts) or 900
+    local maxShow = tonumber(opt.grepShow) or 8
+    local fullMax = tonumber(opt.grepFullMax) or 70000
+    local hits, scanned = {}, 0
+    local slice = slicer(0.012)
+    -- v4.4.1: ถ้ามีดัชนี bytecode (prescanGrep) ถอดโค้ดเฉพาะสคริปต์ที่ bytecode มีคำนี้ · ไม่มี = ถอดทุกตัวแบบเดิม
+    local P = opt._grepPre
+    local pre = P and P.hits[needle] or nil
+    local cands = pre or scripts
+    for i, sc in ipairs(cands) do
+        if not alive or cancelled or (not pre and i > maxScripts) or os.clock() > (opt._deadline or math.huge) then break end
+        if i % 4 == 0 and opt.progress then opt.progress(("grep %s · %d/%d"):format(needle, i, #cands)) end
+        slice()
+        local src = cache[sc]
+        if src == nil then
+            local okS, s = pcall(sourceOf, sc, true)
+            src = (okS and type(s) == "string") and s or false
+            cache[sc] = src
+        end
+        if src then
+            scanned += 1
+            -- สคริปต์ที่ถูกข้ามเพราะใหญ่ แต่ bytecode มีคำนี้: ลงรายการไว้ให้เห็น (ไม่หายเงียบ)
+            if string.find(src, needle, 1, true) or (pre and string.find(src, "^%-%- ข้าม")) then hits[#hits + 1] = { sc = sc, src = src } end
+        end
+    end
+    if pre then
+        report[#report + 1] = ("\n##### [grep:%s] ดัชนี bytecode อ่าน %d/%d สคริปต์ (อ่านไม่ได้ %d)%s · bytecode มีคำนี้ %d ตัว · ได้ซอร์ส %d · เจอ %d สคริปต์ (แสดงสูงสุด %d)"):format(
+            needle, P.scanned, P.total, P.readFail, P.complete and "" or " · ดัชนีไม่ครบ (หมดเวลา/ยกเลิก/เกินเพดาน)", #pre, scanned, #hits, maxShow)
+    else
+        report[#report + 1] = ("\n##### [grep:%s] สแกน %d/%d สคริปต์%s · เจอใน %d สคริปต์ (แสดงสูงสุด %d)"):format(needle, scanned, #scripts,
+            #scripts > maxScripts and (" · เกินเพดาน " .. maxScripts) or "", #hits, maxShow)
+    end
+    if #hits == 0 then
+        report[#report + 1] = "ไม่เจอในซอร์ส client ที่ถอดได้ · เป็นไปได้ว่า: ตัวเรียกอยู่ฝั่ง server / ชื่อถูกต่อสตริง / สคริปต์นั้นถอดไม่ได้ → ใช้ Spy ตอนทำจริง"
+        return
+    end
+    for i, h in ipairs(hits) do
+        if i > maxShow then
+            report[#report + 1] = ("-- (เหลืออีก %d สคริปต์ ไม่แสดง)"):format(#hits - maxShow)
+            break
+        end
+        local lines = splitLines(h.src)
+        local hitLines = {}
+        for ln, text in ipairs(lines) do
+            if string.find(text, needle, 1, true) then hitLines[#hitLines + 1] = ln end
+        end
+        report[#report + 1] = ("\n===== %s [%s] · grep[%s] %d บรรทัด จาก %d บรรทัด ====="):format(fullName(h.sc), h.sc.ClassName, needle, #hitLines, #lines)
+        if #h.src <= fullMax then
+            report[#report + 1] = "-- SOURCE (เต็ม)"
+            report[#report + 1] = h.src
+        else
+            report[#report + 1] = ("-- ซอร์สใหญ่ (%d ไบต์) · แสดง ±40 บรรทัดรอบจุดที่เจอ (สูงสุด 8 จุด)"):format(#h.src)
+            local lastEnd, shown = 0, 0
+            for _, ln in ipairs(hitLines) do
+                if ln > lastEnd then
+                    shown += 1
+                    if shown > 8 then break end
+                    local a, b = math.max(1, ln - 40), math.min(#lines, ln + 40)
+                    local chunk = {}
+                    for k = a, b do chunk[#chunk + 1] = lines[k] end
+                    report[#report + 1] = ("--- บรรทัด %d-%d"):format(a, b)
+                    report[#report + 1] = table.concat(chunk, "\n")
+                    lastEnd = b
+                end
+            end
+        end
+        if opt.sizeCap and reportSize(report) > opt.sizeCap then
+            report[#report + 1] = "\n-- หยุด: ไฟล์เกินเพดานขนาด"
+            return
+        end
+    end
+end
+
+function M.sweep(opt)
+    opt = opt or {}
+    opt.sizeCap = opt.sizeCap or 3000000
+    resetRun()
+    haltReason = nil
+    ensureFolder()
+    crumb("sweep เริ่ม")
+    opt.skipHugeDirect = true
+    local deadline = os.clock() + (tonumber(opt.deadlineSec) or 150)
+    opt._deadline = deadline
+    local timedOut = false
+    local t0 = os.clock()
+    local rawProgress = opt.progress or function() end
+    local function progress(txt) rawProgress(("[%ds] %s"):format(math.floor(os.clock() - t0), txt)) end
+    opt.progress = progress
+    local stamp = stampName()
+    local report = { header("TripleX Dump · sweep (ดั้มเดียวครบ)") }
+    local function checkpoint(label)
+        progress("บันทึกชั่วคราว " .. label)
+        local p = saveFile("dump_sweep_" .. stamp .. "_partial.txt", table.concat(report, "\n") .. "\n")
+        return p
+    end
+
+    crumb("sweep A")
+    -- A) ซอร์สโมดูล
+    report[#report + 1] = "\n######## A) ซอร์สโมดูลที่ยังขาด"
+    local seen, targets = {}, {}
+    for _, p in ipairs(M.PRESETS) do
+        for _, tg in ipairs(p.targets) do
+            if not seen[tg] and string.sub(tg, 1, 5) ~= "grep:" then seen[tg] = true targets[#targets + 1] = tg end
+        end
+    end
+    local nameTerms = {}
+    for _, tg in ipairs(targets) do
+        if not string.match(tg, "^shop:") and not string.find(tg, "[%./]") then nameTerms[#nameTerms + 1] = tg end
+    end
+    opt._nameHits = prescanNames(nameTerms, progress)
+    for _, tg in ipairs(targets) do
+        if not alive or cancelled then break end
+        progress("ดึงซอร์ส " .. tg)
+        local ok, err = pcall(dumpTerm, tg, opt, report)
+        if not ok then report[#report + 1] = "\n##### [" .. tg .. "] ผิดพลาด: " .. tostring(err) end
+    end
+
+    checkpoint("หลังส่วน A")
+
+    crumb("sweep B")
+    deadline = os.clock() + (tonumber(opt.deadlineSec) or 150) -- ส่วน B มีงบเวลาของตัวเอง
+    opt._deadline = deadline
+    -- B) ค้นคำในซอร์สทุกสคริปต์
+    report[#report + 1] = "\n######## B) ค้นตัวเรียก/คำสำคัญในซอร์ส client ทั้งเกม"
+    progress("รวบรวมรายชื่อสคริปต์")
+    opt._scripts = opt._scripts or sweepScripts()
+    local scripts = opt._scripts
+    local slice = slicer(0.012)
+    local maxScripts = tonumber(opt.maxScripts) or 700
+    local hits, perTermCount = {}, {}
+    for _, term in ipairs(M.SWEEP_GREP) do hits[term] = {} perTermCount[term] = 0 end
+    local scanned = 0
+    for i, sc in ipairs(scripts) do
+        if not alive or cancelled or i > maxScripts then break end
+        if os.clock() > deadline then timedOut = true break end
+        if i % 2 == 0 then progress(("สแกนซอร์ส %d/%d · %s"):format(i, math.min(#scripts, maxScripts), fullName(sc))) end
+        slice()
+        local okS, src = pcall(sourceOf, sc, true)
+        if okS and type(src) == "string" then
+            scanned += 1
+            local lines
+            for _, term in ipairs(M.SWEEP_GREP) do
+                if string.find(src, term, 1, true) then
+                    lines = lines or splitLines(src)
+                    local lastEnd = -1
+                    for ln, text in ipairs(lines) do
+                        if ln > lastEnd and string.find(text, term, 1, true) and #hits[term] < 10 then
+                            local a, b = math.max(1, ln - 6), math.min(#lines, ln + 6)
+                            local chunk = {}
+                            for k = a, b do chunk[#chunk + 1] = lines[k] end
+                            hits[term][#hits[term] + 1] = ("--- %s : บรรทัด %d\n%s"):format(fullName(sc), ln, table.concat(chunk, "\n"))
+                            lastEnd = b
+                        end
+                        if string.find(text, term, 1, true) then perTermCount[term] += 1 end
+                    end
+                end
+            end
+        end
+    end
+    if timedOut then report[#report + 1] = "-- หมดเวลาสแกนซอร์ส (" .. (tonumber(opt.deadlineSec) or 150) .. " วินาที · กันค้าง) · สคริปต์ที่เหลือไม่ได้สแกน กดซ้ำหรือใช้ grep:คำ แยกเป็นรายคำ" end
+    report[#report + 1] = ("สแกน %d/%d สคริปต์ (เพดาน %d)%s%s%s"):format(scanned, #scripts, maxScripts, #scripts > maxScripts and " · เกินเพดาน บางสคริปต์ไม่ได้สแกน" or "",
+        statHuge > 0 and (" · ข้ามสคริปต์ bytecode ใหญ่ %d ตัว"):format(statHuge) or "", cancelled and " · ถูกยกเลิกก่อนครบ" or "")
+    for _, term in ipairs(M.SWEEP_GREP) do
+        report[#report + 1] = ("\n##### คำ [%s] เจอ %d บรรทัด · แสดง %d จุด"):format(term, perTermCount[term], #hits[term])
+        if #hits[term] == 0 then report[#report + 1] = "ไม่เจอในซอร์ส client ที่สแกน" end
+        for _, h in ipairs(hits[term]) do report[#report + 1] = h end
+    end
+
+    checkpoint("หลังส่วน B")
+
+    crumb("sweep C")
+    -- C) สำรวจ prompt
+    report[#report + 1] = "\n######## C) ProximityPrompt ใน Workspace (จัดกลุ่ม)"
+    progress("สำรวจ prompt")
+    local groups, order = {}, {}
+    eachDescendant(workspace, function(d)
+        if d:IsA("ProximityPrompt") then
+            local tree, cur = nil, d.Parent
+            for _ = 1, 4 do
+                if not cur then break end
+                tree = tree or cur:GetAttribute("TreeType")
+                cur = cur.Parent
+            end
+            local key = table.concat({ tostring(tree), d.Name, d.ActionText, d.ObjectText, tostring(d:GetAttribute("ActionKey")), num(d.HoldDuration), num(d.MaxActivationDistance) }, " | ")
+            local g = groups[key]
+            if not g then g = { count = 0, ex = fullName(d) } groups[key] = g order[#order + 1] = key end
+            g.count += 1
+        end
+    end)
+    table.sort(order, function(a, b) return groups[a].count > groups[b].count end)
+    report[#report + 1] = "รูปแบบ: TreeType | ชื่อ prompt | ActionText | ObjectText | ActionKey | ถือ(วิ) | ระยะ  → จำนวน · ตัวอย่างพาธ"
+    for k = 1, math.min(#order, 80) do
+        report[#report + 1] = ("%s  → %d · %s"):format(order[k], groups[order[k]].count, groups[order[k]].ex)
+    end
+
+    crumb("sweep D")
+    -- D) attribute
+    report[#report + 1] = "\n######## D) Attribute"
+    report[#report + 1] = "## LocalPlayer"
+    for _, l in ipairs(attrLines(lp, "  ")) do report[#report + 1] = l end
+    report[#report + 1] = "## ReplicatedStorage"
+    for _, l in ipairs(attrLines(RS, "  ")) do report[#report + 1] = l end
+    report[#report + 1] = "## Workspace"
+    for _, l in ipairs(attrLines(workspace, "  ")) do report[#report + 1] = l end
+
+    for _, n in ipairs(softNotes) do report[#report + 1] = "\n-- " .. n end
+    if haltReason then report[#report + 1] = "\n-- หยุดกลางทาง: " .. haltReason
+    elseif cancelled then report[#report + 1] = "\n-- ผู้ใช้กดหยุด: ผลอาจไม่ครบทุกส่วน" end
+    local text = table.concat(report, "\n") .. "\n"
+    local path, err = saveFile("dump_sweep_" .. stamp .. ".txt", text)
+    local clipSkipped = #text > 300000
+    local copied = (not clipSkipped) and copyText(text) or false
+    local total = #scripts
+    crumb("DONE sweep")
+    resetRun()
+    return { path = path, err = err, copied = copied, size = #text, scanned = scanned, total = total, clipSkipped = clipSkipped }
+end
+
+function M.termsOf(text) return parseList(text) end
+function M.cancel() cancelled = true end
+
+-- รายการ remote ทั้งหมดใน ReplicatedStorage เทียบกับ GameData.REMOTES
+function M.remoteCatalog()
+    local byPath = {}
+    for name, r in pairs(D.REMOTES) do byPath["ReplicatedStorage." .. r.path] = { name = name, r = r } end
+    local lines = { header("TripleX Remote catalog") }
+    local n = 0
+    local list = {}
+    for _, d in ipairs(RS:GetDescendants()) do
+        if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") or d:IsA("UnreliableRemoteEvent") then list[#list + 1] = d end
+    end
+    table.sort(list, function(a, b) return fullName(a) < fullName(b) end)
+    for _, d in ipairs(list) do
+        n += 1
+        local p = fullName(d)
+        local k = byPath[p]
+        local tag = k and ("GameData." .. k.name .. " [" .. tostring(k.r.verified) .. "]") or "ไม่อยู่ใน GameData"
+        lines[#lines + 1] = ("%s | %s | %s"):format(p, d.ClassName, tag)
+    end
+    lines[#lines + 1] = "\n# รวม " .. n .. " remote"
+    local text = table.concat(lines, "\n") .. "\n"
+    local path, err = saveFile("remotes_" .. stampName() .. ".txt", text)
+    return { path = path, err = err, copied = copyText(text), size = #text, count = n }
+end
+
+----------------------------------------------------------------
+-- ชุดสำเร็จรูป ผูกกับ D.MISSING (ชื่อ/พาธในชุดมาจากหมายเหตุ need ของ D.MISSING และ GameData.REMOTES
+-- ส่วนที่เป็นชื่อเดา (ไม่เคยเห็นในไฟล์) ใส่ไว้เพื่อค้นเท่านั้น: ถ้าไม่เจอจะบอกว่าไม่พบ)
+----------------------------------------------------------------
+M.PRESETS = {
+    { id = "durian_climb", missing = "DurianClimbArgs", label = "ปีน/สอยทุเรียน",
+      targets = { "PlayerScripts.DurianClimb", "PlayerScripts.DurianClimb.Pose", "PlayerScripts.DurianClimb.Flight", "PlayerScripts.DurianClimb.Knife", "PlayerScripts.DurianClimb.Guide", "PlayerScripts.DurianClimb.Buttons",
+                  "ReplicatedStorage.Shared.DurianClimbRules", "ReplicatedStorage.Shared.DurianTrunk", "ReplicatedStorage.Shared.Config.DurianClimb", "Workspace.DurianClimbSpots",
+                  "grep:DurianClimb", "grep:SackCatch" },
+      remotes = { "DurianClimb", "DurianClimbEvent", "SackCatch" },
+      how = "dump 2026-12-01 ได้โมดูลลูกของ DurianClimb แต่ไม่มีตัวเรียก remote (ตัวหลัก PlayerScripts.DurianClimb ไม่ได้ถูกดัมพ์) · ชุดนี้ดัมพ์ตัวหลัก + Config + ค้นตัวเรียก DurianClimb/SackCatch ทั้งเกม · ถ้ายังไม่พอ: Spy ตอนปีน สอย 1 ลูก และรับลูกลงกระสอบด้วยมือ" },
+    { id = "steering", missing = "BoatSteering", label = "เลี้ยวเรือ/รถ",
+      targets = { "ReplicatedStorage.Shared.VehicleSeatInput", "ReplicatedStorage.Shared.Config.VehicleSeats", "ReplicatedStorage.Ocean.BoatHandling", "ReplicatedStorage.Shared.BoatStarter", "ReplicatedStorage.Ocean.BoatDrive",
+                  "ReplicatedStorage.Shared.VehicleTick", "ReplicatedStorage.Shared.Config.VehicleFeel", "ReplicatedStorage.Shared.Config.Boat",
+                  "grep:VehicleSeatInput", "grep:SteerFloat", "grep:BoatHandling" },
+      remotes = { "VehicleControl", "VehicleMount", "VehicleUnstuck", "CallVehicle" },
+      how = "dump 2026-12-01 ได้ VehicleSeatInput/BoatHandling แล้วแต่ไม่เห็นสคริปต์ที่ป้อนค่าเลี้ยวให้ arm/helm · ชุดนี้เพิ่ม Config.VehicleSeats + ค้นตัวเรียกทั้งเกม · ถ้ายังไม่พอ: Spy ขับเลี้ยวซ้ายขวาด้วยมือสักครู่" },
+    { id = "fruit_sell", missing = "FruitSellArgs", label = "ขายผลไม้",
+      targets = { "SellFruit", "QuoteFruit", "SellSummary", "grep:SellFruit", "grep:QuoteFruit", "grep:MyBuyerPrompt" },
+      remotes = { "QuoteFruit", "SellFruit" },
+      how = "dump 2026-12-01 เจอแค่ตัว remote + หน้า SellSummary (UI) ไม่มีตัวเรียก SellFruit · ชุดนี้ค้นตัวเรียกทั้งเกมด้วย grep · ถ้ายังไม่เจอ: Spy ไปที่ MyBuyerPrompt ขายผลไม้ 1 ครั้งด้วยมือ (กดยืนยันขายในหน้าต่างด้วย)" },
+    { id = "coconut_palm", missing = "CoconutPalmFlow", label = "มะพร้าว/ปาล์ม",
+      targets = { "CoconutClimb", "Chisel", "PalmChisel", "ReplicatedStorage.Shared.CoconutTrunk", "ReplicatedStorage.Shared.Remotes", "PlayerScripts.CoconutClimb.ClimbPose",
+                  "grep:Chisel", "grep:PalmClimb" },
+      remotes = { "CoconutClimb" },
+      how = "มะพร้าว: dump 2026-12-01 ได้โปรโตคอลครบแล้ว (ระบบ Auto Coconut Climb) ขาด CoconutTrunk · ปาล์ม: เจอแค่โมเดล PalmChisel ใน Assets (ชื่อ PalmClimb ใน grep เป็นชื่อเดา ใช้ค้นเท่านั้น) · ถ้ายังไม่เจอโค้ดปาล์ม: Spy ลักปาล์ม 1 ทะลายด้วยมือ" },
+    { id = "feed", missing = "FeedCageArgs / FeedBagItemId", label = "ให้อาหารกระชัง / ถุงอาหาร",
+      targets = { "FeedCage", "grep:FeedCage", "grep:CageFeedPrompt", "grep:FeedBag", "grep:fish_market", "shop:fish_market" },
+      remotes = { "FeedCage", "ShopCatalog", "ShopBuy" },
+      how = "dump 2026-12-01: FeedCage เจอแค่ตัว remote และ ShopCatalog ตอบ TOO_FAR · ชุดนี้ค้นตัวเรียก FeedCage/CageFeedPrompt/FeedBag ทั้งเกม และย้ายไปยืนใกล้แม่ค้าปลาชั่วคราวเพื่ออ่านสินค้า (ร้านที่ขายถุงอาหารอาจไม่ใช่ fish_market) · ถ้ายังไม่เจอ: Spy ให้อาหารกระชัง 1 ครั้ง + ซื้อถุงอาหาร 1 ถุงด้วยมือ" },
+    { id = "fuel", missing = "FuelFlow", label = "เติมน้ำมัน (ป้าน้ำมัน/สายปั๊ม)",
+      targets = { "Workspace.RoleNPCs.NPC_fuel_auntie", "grep:FUEL_HOSE_HINT", "grep:BottleBuyPrompt", "grep:HosePrompt", "grep:RefuelPrompt" },
+      remotes = { "VehicleControl", "VehicleMount" },
+      how = "ล็อก Spy 2026-12-01 ไม่มี remote ของการเติมน้ำมันเลย (เห็นแค่ Notify FUEL_HOSE_HINT / FUEL_BOTTLE_GIFT_GOT / FUEL_BOTTLE_GIFT_GAVE และ NPC_fuel_auntie พูด NPC_FUEL_HELLO) = เติมผ่าน ProximityPrompt ที่ server ตัดสินเอง · ชุดนี้ดัมพ์ตัว NPC ป้าน้ำมัน + ค้นโค้ด client ที่เกี่ยวกับสายปั๊ม/ขวด เพื่อให้รู้ลำดับกดจริง · ถ้ายังไม่พอ: เปิด Spy แล้วเติมรถ 1 ครั้งด้วยมือ" },
+    { id = "rubber_mini", missing = "RubberMiniResult / RubberCanPour", label = "กรีดยาง (มินิเกม/เทกระป๋อง)",
+      targets = { "PlayerScripts.Orchard.TapMini", "PlayerScripts.Orchard.TapRig", "PlayerScripts.Orchard.Prompts", "PlayerScripts.Orchard.BasketRig", "PlayerScripts.Orchard.HarvestRig",
+                  "ReplicatedStorage.Shared.OrchardSight", "ReplicatedStorage.Shared.PromptKeys", "ReplicatedStorage.Shared.LiveFlags",
+                  "grep:TapFinish", "grep:TapMini", "grep:PutInBasket", "grep:CAN_FULL", "grep:CupLump" },
+      remotes = { "RubberJob", "RubberJobEvent", "PutInBasket", "TakeFromBasket", "StartCut", "FinishCut" },
+      how = "dump 2026-12-01 07:34 ได้ RubberJobClient/RubberCups/Config ครบ แต่ไม่มี Orchard.TapMini (ผลมินิเกมที่ส่งเข้า TapFinish) และ Orchard.Prompts/BasketRig (เทกระป๋องเต็มลงตะกร้า) · ชุดนี้ดัมพ์สองส่วนนั้น + ค้นตัวเรียกทั้งเกม · ถ้ายังไม่พอ: เปิด Spy แล้วกรีดมินิเกม 1 ต้น และเทกระป๋องลงตะกร้ารถ 1 ครั้งด้วยมือ" },
+    { id = "sack_get", missing = "SackAcquire", label = "กระสอบทุเรียน",
+      targets = { "PlayerScripts.Orchard.SackRig", "PlayerScripts.Orchard.SackView", "PlayerScripts.Orchard.SackCloth", "ReplicatedStorage.Shared.Config.DurianSack",
+                  "grep:SackAuto", "grep:DurianSackLiveOn", "grep:Durian Sack", "grep:SackFruit" },
+      remotes = { "SackCatch", "ShopCatalog", "ShopBuy" },
+      how = "dump 2026-12-01 07:34 ได้ SackCatch/SackRig/Config.DurianSack ครบ แต่ไม่เห็นว่ากระสอบได้มาจากไหน (ไม่มี Tool Sack ใน Backpack ตอน dump) · ชุดนี้ค้นผู้ตั้ง attr SackAuto/Tool Sack ทั้งเกม · ถ้ายังไม่เจอ: Spy ตอนซื้อ/รับกระสอบ 1 ครั้ง (ร้านที่ขายอาจต้องยืนใกล้ก่อนเปิดรายการ)" },
+    { id = "durian_plant", missing = "DurianPlanting", label = "ปลูกทุเรียน",
+      targets = { "grep:Plant", "grep:Sapling", "grep:Seedling", "grep:PlantTree", "Workspace.OrchardPlots" },
+      remotes = { "GardenAction" },
+      how = "ผู้ใช้ยืนยันว่ามีการปลูกทุเรียน แต่ยังไม่มีโค้ด/remote ใน dump · ชื่อใน targets เป็นชื่อเดาใช้ค้นเท่านั้น (ไม่เจอจะบอกว่าไม่พบ) · ถ้ายังไม่เจอ: เปิด Spy ตอนปลูก 1 ต้นด้วยมือ" },
+    { id = "daily_play", missing = "DailyPlayClaim", label = "รางวัลเล่นครบเวลา (daily play)",
+      targets = { "grep:DailyAction", "grep:nextHours", "grep:DailySync" },
+      remotes = { "DailyAction" },
+      how = "ล็อก Spy 2026-12-01 เห็น DailyAction(\"Get\"/\"Claim\"/\"GroupClaim\") ครบ แต่ส่วน play={nextHours=6,sec,ready,done} ไม่เห็นคำสั่งรับ · ชุดนี้ค้นโค้ด client ที่ใช้ play.ready · ถ้ายังไม่เจอ: เปิด Spy ไว้จนปุ่มรับรางวัลเล่นครบเวลาขึ้นแล้วกดรับ 1 ครั้ง" },
+}
+function M.presetByLabel(label)
+    for _, p in ipairs(M.PRESETS) do
+        if p.label == label then return p end
+    end
+    return nil
+end
+
+function M.destroy()
+    alive = false
+    Spy.on = false
+    for _, c in ipairs(Spy.conns) do pcall(function() c:Disconnect() end) end
+    Spy.conns = {}
+end
+
+return M
 end
 __MODS['UI/CharacterPreview'] = function(...)
 -- UI/CharacterPreview: ตัวละครจริงของผู้เล่นแบบ 3D ใน ViewportFrame (โคลนจาก Character · เสื้อผ้า/แอคเซสซอรีครบ)

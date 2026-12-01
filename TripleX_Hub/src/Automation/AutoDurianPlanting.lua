@@ -9,6 +9,8 @@ local U = req("Core/Util")
 local C = req("Automation/Common")
 
 -- ผู้ใช้ตอบ (2026-11-30): ในเกมมีการปลูกทุเรียนจริง แต่ยังไม่ได้ dump → ระบบรอข้อมูล (available = false)
+-- v4.4.2 (dump durian_plant 08:03): grep Plant เจอเฉพาะระบบสวนผัก (Garden.*: GardenAction Plant/PlantKept/Harvest/Uproot กับ plant id พืชผัก) · grep Sapling/Seedling/PlantTree = 0 ตัว · Workspace.OrchardPlots ไม่มี · คำว่า Durian ไม่อยู่ในโมดูล Garden เลย
+--   ต้นทุเรียนในซอร์สเป็นต้นของสวน Orchard (tag HarvestTree · Types.Durian.activeTrees=20 · ผู้เล่นไม่ได้ปลูก) → ไม่มีโค้ดปลูกทุเรียนฝั่ง client ให้ทำตาม · ระบบนี้จึงยังปิด (ไม่เดา remote/args)
 -- โค้ดสวนผักด้านล่างคงไว้เป็นเครื่องมือ (ปุ่ม Peek) และพื้นฐานของ flow ปลูกเมื่อได้ Spy
 local S = {
     id = "planting", name = "Auto Durian Planting (รอข้อมูลการปลูก)", category = "land", order = 5,
@@ -31,7 +33,7 @@ function S.plotPrompts()
     return out
 end
 
-S.WAITING_FOR = "Spy ตอนปลูกทุเรียน 1 ต้น (remote + args) และ Workspace ของจุดปลูก/เมล็ด"
+S.WAITING_FOR = "dump 08:03 ไม่พบโค้ดปลูกทุเรียนฝั่ง client (มีแต่ปลูกผักใน Garden) · ถ้าในเกมปลูกทุเรียนได้จริง: เปิด Spy แล้วปลูก 1 ต้นด้วยมือ (ส่งล็อกที่มี remote + args) หรือกดปุ่ม \"ดูร้านเมล็ด\" ดูว่ามี id ทุเรียนในรายการเมล็ดหรือไม่ — ถ้ามี ใช้ Auto Garden กับ id นั้นได้เลย"
 
 function S.available(ctx)
     return false, "รอข้อมูลการปลูกทุเรียน: " .. S.WAITING_FOR

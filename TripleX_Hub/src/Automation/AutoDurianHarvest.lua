@@ -1,7 +1,7 @@
 -- Automation/AutoDurianHarvest: ติดตามทุเรียนบนต้น + ทุเรียนยักษ์ · แจ้งเตือนเมื่อมีลูกใหญ่ · เก็บลูกที่หล่นพื้น
 -- ข้อมูลยืนยัน: Workspace.OrchardFruit.<Dxxxx> attrs {TreeType="Durian", SizeKey=FRUIT_SIZE_*, Mutation, Tip}
 --               Map.Vegetation.Durian.Durian_Giant attrs {FruitCount, OwnSeason} tags[GiantDurian, HarvestTree]
--- การปีน/สอย (DurianClimb + SackCatch) ยังไม่เห็น args → ไม่ทำส่วนนั้น (GameData.MISSING.DurianClimbArgs)
+-- การปีน/สอย อยู่ที่ Automation/AutoDurianClimb (v4.3) · โมดูลนี้ทำแค่ติดตาม + เก็บผลที่หล่นพื้น
 -- ลูกที่หล่นพื้น (OrchardDropped TreeType=Durian) เก็บด้วย prompt "เก็บ" ผ่าน AutoHarvest เดียวกัน
 local req = ...
 local U = req("Core/Util")

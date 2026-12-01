@@ -94,7 +94,7 @@ end
 function A.invoke(name, timeout, ...)
     if not A.inGame then return nil, "ไม่ใช่เกมเป้าหมาย" end
     local def = D.REMOTES[name]
-    if not def or def.verified ~= "spy" then return nil, "remote " .. tostring(name) .. " ยังไม่ยืนยัน args (ห้ามเรียก)" end
+    if not def or (def.verified ~= "spy" and def.verified ~= "source") then return nil, "remote " .. tostring(name) .. " ยังไม่ยืนยัน args (ห้ามเรียก)" end
     if def.kind ~= "RF" then return nil, name .. " ไม่ใช่ RemoteFunction" end
     local rf, why = A.resolve(name)
     if not rf then return nil, why end
@@ -124,7 +124,7 @@ end
 function A.fire(name, ...)
     if not A.inGame then return false, "ไม่ใช่เกมเป้าหมาย" end
     local def = D.REMOTES[name]
-    if not def or def.verified ~= "spy" then return false, "remote " .. tostring(name) .. " ยังไม่ยืนยัน" end
+    if not def or (def.verified ~= "spy" and def.verified ~= "source") then return false, "remote " .. tostring(name) .. " ยังไม่ยืนยัน" end
     if def.kind ~= "RE" then return false, name .. " ไม่ใช่ RemoteEvent" end
     local re, why = A.resolve(name)
     if not re then return false, why end

@@ -2,6 +2,8 @@
 -- ยืนยันแล้ว: CallVehicle, VehicleMount, VehicleControl("Throttle"|"Brake"|"Ground")
 -- ยังไม่ยืนยัน: การเลี้ยว — Spy ไม่มีคีย์เลี้ยวใน VehicleControl · ตัวนี้ตั้ง VehicleSeat.SteerFloat/ThrottleFloat (API มาตรฐาน)
 -- ถ้าเกมไม่อ่านค่าจาก seat การเลี้ยวจะไม่ทำงาน → ระบบจะตรวจเจอว่า "ติด" แล้วหยุดเอง (ไม่รายงานว่าถึง)
+-- v4 (dump steering 2026-12-01, Shared.VehicleSeatInput.arm): ก่อน "armed" เกมคืน (0,0) แทนค่าที่ป้อนถ้ายังไม่ถึง ARM_AFTER (หรือถ้ามีค่า ≥0.1 ก่อนถึง ARM_SEE)
+--   → หลังนั่ง ถือค่ากลาง (0,0) ไว้ให้ครบ max(ARM_AFTER, ARM_SEE) ก่อนเริ่มเลี้ยว · ค่าอ่านสดจาก Shared.Config.VehicleSeats · ตัวที่ป้อนค่าเข้า arm ยังไม่อยู่ใน dump
 local req = ...
 local U = req("Core/Util")
 
@@ -25,6 +27,19 @@ function V.control(err, dist, arrive)
     if dist < arrive * 4 then throttle = math.min(throttle, 0.5) end
     return steer, throttle
 end
+
+-- วินาทีที่ต้องรอหลังนั่งก่อนค่าเลี้ยวจะถูกเกมรับ · คืน (วินาที, อ่านจาก config จริงหรือไม่)
+function V.armWait()
+    local RS = game:GetService("ReplicatedStorage")
+    local ok, cfg = pcall(function() return require(RS.Shared.Config.VehicleSeats) end)
+    if ok and type(cfg) == "table" then
+        local a, s = tonumber(cfg.ARM_AFTER), tonumber(cfg.ARM_SEE)
+        if a or s then return math.max(a or 0, s or 0) + 0.25, true end
+    end
+    return 2.5, false -- อ่าน config ไม่ได้: ค่าสมมติ (ยังไม่ยืนยัน)
+end
+
+V.mountedAt = {}
 
 function V.ensureVehicle(ctx, kind, token, opt)
     local api = ctx.api
@@ -56,6 +71,7 @@ function V.mount(ctx, m, token)
     if not resp.ok then return false, "VehicleMount ไม่สำเร็จ: " .. tostring(resp.key) end
     local ok = U.waitUntil(function() local hh = api.hum() return hh ~= nil and hh.SeatPart == seat end, 5, 0.1, token)
     if not ok then return false, "server ตอบ ok แต่ตัวละครไม่ได้นั่ง" end
+    V.mountedAt[seat] = U.now()
     return true
 end
 
@@ -76,6 +92,16 @@ function V.drive(ctx, m, waypoints, token, opt)
     local samples = {}
     local t0 = U.now()
     api.fire("VehicleControl", "Brake", false)
+    local since = V.mountedAt[seat]
+    if since then
+        local waitS, fromCfg = V.armWait()
+        local remain = waitS - (U.now() - since)
+        if remain > 0 then
+            pcall(function() seat.SteerFloat = 0 seat.ThrottleFloat = 0 end)
+            if opt.status then opt.status(("รอเกมรับค่าเลี้ยว %.1f วิ (%s)"):format(remain, fromCfg and "ARM_AFTER/ARM_SEE จาก Config.VehicleSeats" or "ค่าสมมติ อ่าน config ไม่ได้")) end
+            U.sleep(remain, token)
+        end
+    end
     for i, goal in ipairs(waypoints) do
         while true do
             if token.cancelled then release(api, seat) return false, "cancelled" end

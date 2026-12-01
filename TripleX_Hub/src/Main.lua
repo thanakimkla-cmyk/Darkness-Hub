@@ -136,7 +136,10 @@ local function systemControls(sec, sys, base)
             end })
         end
     elseif id == "fishing" then
-        sec:Paragraph({ Title = "ข้อจำกัด", Content = "สู้ปลา (MinigameResult) ต้องมี FightSolver · ตอนนี้ยังไม่มี → เปิดระบบไม่ได้\nต้องการ: " .. D.MISSING.FishFightSolver.need })
+        sec:Paragraph({ Title = "สู้ปลา", Content = "ใช้ ReelSim ของเกมจำลอง+ตรวจซ้ำก่อนส่ง · ยังไม่ยืนยันกับ server (ดูผลในสถานะ/แจ้งเตือน)" })
+        K:slider(sec, "รอเวลาจริงต่อการสู้ (x frames)", base .. "fightPace", 0, 2, 0.1, "1 = รอเท่าเวลาที่ผู้เล่นจริงต้องใช้ · 0 = ส่งทันที (เสี่ยง)")
+        K:slider(sec, "ถือ/ปล่อยขั้นต่ำ (step)", base .. "minDwell", 1, 10, 1, "มากขึ้น = สลับน้อยลง/เหมือนคนขึ้น")
+        K:toggle(sec, "ยกเลิกเบ็ดเมื่อไม่มีปลากิน (CancelCast)", base .. "cancelOnTimeout")
         K:slider(sec, "แรงโยน (power)", base .. "power", 0.05, 1, 0.05, "Spy เห็นค่า 0.07–1.0")
         K:slider(sec, "รอปลากินสูงสุด (วิ)", base .. "biteTimeout", 5, 60, 1)
         K:slider(sec, "หันมุมโยน (องศา)", base .. "aimYaw", -90, 90, 5)
@@ -154,7 +157,7 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "เฉพาะกระชังใกล้ของเรา", base .. "onlyNearMyCages", "ใช้ตำแหน่ง MyCagePrompts เป็นตัวกรอง (สมมติฐาน: prompt ใกล้กระชังเรา = กระชังเรา)")
         K:slider(sec, "รัศมีกระชังของเรา (stud)", base .. "ownRadius", 10, 300, 10)
     elseif id == "planting" then
-        sec:Paragraph({ Title = "รอข้อมูล", Content = "ยังไม่มีข้อมูลการปลูกทุเรียนใน dump · ต้องการ: " .. sys.WAITING_FOR })
+        sec:Paragraph({ Title = "ไม่พบโค้ดปลูกทุเรียน", Content = "ต้องการ: " .. sys.WAITING_FOR })
         sec:Button({ Name = "ดูร้านเมล็ด (GardenAction Peek)", Callback = function()
             local ok, msg = sys.peekShop(core.ctx)
             core.notify(ok and "Info" or "Error", "ร้านเมล็ดผัก", msg, { dur = 10 })
@@ -163,12 +166,48 @@ local function systemControls(sec, sys, base)
         K:toggle(sec, "แจ้งเตือนทุเรียนลูกใหญ่", base .. "notifyLarge")
         K:toggle(sec, "เก็บทุเรียนที่หล่น", base .. "pickDropped")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
+    elseif id == "durian_climb" then
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ปีนด้วย prompt ของเกม → ขับด้วย Humanoid:Move → กด E (CutBegin/Cut) → กด E ปา (Throw) · ปาลงพื้น = ผลเสีย จึงสอยเฉพาะตอนมีผู้รับพร้อม (DurianCatchReady) หรือกระสอบ (SackAuto)" })
+        K:toggle(sec, "อนุญาตปาลงพื้น (ผลเสีย)", base .. "allowGroundThrow", "ปิดไว้ = ไม่สอยถ้าไม่มีผู้รับ/กระสอบ")
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 30, 200, 5)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:slider(sec, "ผลขั้นต่ำบนต้นก่อนปีน", base .. "minFruit", 1, 10, 1)
+    elseif id == "coconut" then
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "ใช้ prompt ของเกมเริ่มปีน → ขับตัวละครด้วย Humanoid:Move → TwistBegin/Twist ตามซอร์สเกม · v4.3 ใช้เรขาคณิตต้นจริงจาก CoconutTrunk (ความสูง topS · มุมรอบลำต้น) · ทิศหมุนเรียนรู้เองจากมุมที่เหลือ · ลูกที่บิดหล่นลงพื้นให้ Auto Harvest เก็บ" })
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "เวลาปีนสูงสุดต่อต้น (วิ)", base .. "climbTimeout", 20, 120, 5)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:slider(sec, "ลูกขั้นต่ำบนต้นก่อนปีน", base .. "minNuts", 1, 5, 1)
     elseif id == "rubber_tap" then
-        K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง")
-        sec:Paragraph({ Title = "ข้อจำกัด", Content = D.MISSING.RubberTapFlow.need })
+        K:toggle(sec, "สมัครงานกรีดยางให้", base .. "applyJob", "กด prompt \"สมัครกรีดยาง\" ที่บ้านป้าสวนยาง · ยืนยันจาก attr Job")
+        K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "โหมดถือ: ถือ = TAP.hold + 0.1 + สุ่ม (จำกัดไม่เกิน TAP.stuck-1)")
+        K:slider(sec, "มินิเกม: เวลาต่ำสุด (วิ)", base .. "miniMin", 1.2, 10, 0.1, "ขอบล่างจริง = MINI.minSeconds + 0.35 · ค่าเริ่มต้นเป็นค่าที่เลือกเอง (เกมใช้ autoSeconds=2.2)")
+        K:slider(sec, "มินิเกม: เวลาสูงสุด (วิ)", base .. "miniMax", 1.2, 20, 0.1, "ไม่เกิน MINI.maxSeconds-1 · เวลาต่างกันทุกต้น")
+        K:slider(sec, "มินิเกม: สัดส่วนเกรด A (ที่เหลือ B)", base .. "miniGradeA", 0, 1, 0.05, "A/B นับ 1 ต้นเท่ากันตาม MINI.count")
+        K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
+        K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · ใช้คู่กับ Auto Latex Collection ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
+    elseif id == "garden" then
+        K:toggle(sec, "ปลูก", base .. "plant")
+        K:toggle(sec, "เก็บเกี่ยว", base .. "harvest")
+        K:toggle(sec, "ถอนต้นแก่", base .. "uproot")
+        K:input(sec, "id เมล็ดที่จะปลูก", base .. "seedId", "ว่าง = เดาจากเมล็ดที่มี", "ใช้ปุ่มด้านล่างดูเมล็ดที่ server ส่งมา")
+        K:slider(sec, "พักแปลงที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Button({ Name = "ดูเมล็ดที่มี", Callback = function() core.notify("Info", "เมล็ด", sys.seedsText(core.ctx), { dur = 10 }) end })
+    elseif id == "basket" then
+        K:toggle(sec, "เรียกรถให้ถ้ายังไม่มี", base .. "callBike")
+        K:slider(sec, "เข้าใกล้รถ (stud)", base .. "reach", 2, 8, 1)
     elseif id == "latex" then
+        K:toggle(sec, "ถือ Rubber Can ให้เอง", base .. "autoEquipCan", "เกมต้องถือ Tool กระป๋องในมือถึงเคาะได้")
+        K:slider(sec, "สุ่มเวลาถือเพิ่ม (วิ)", base .. "holdJitter", 0, 2, 0.1, "เวลาขั้นต่ำอ่านจาก Config.Orchard · ไม่เกิน STALE_AFTER-1")
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
         K:slider(sec, "พักถ้วยที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        sec:Paragraph({ Title = "เงื่อนไขของเกม", Content = "ต้องไม่มี Job · ถือ Rubber Can · Cups < ความจุ · กระป๋องเต็มต้องเทลงตะกร้า (ขั้นเทยังขาดข้อมูล: ใช้พรีเซ็ต dump)" })
+    elseif id == "sack_catch" then
+        K:slider(sec, "จุดกดในช่วงสีเขียว (0=ท้าย · 1=ต้น)", base .. "aim", 0.1, 0.9, 0.05, "กลางช่วง = 0.5 · ช่วงมาจาก Config.DurianSack.window")
+        K:toggle(sec, "ถือ Tool กระสอบให้เอง", base .. "autoEquip", "ถือจากกระเป๋าเมื่อมือว่าง · ไม่สลับถ้าถือ Tool อื่นอยู่")
+        sec:Paragraph({ Title = "ทดลอง · ยังไม่เคยรันในเกม", Content = "กดรับตอน server ตั้ง SackFruit/SackTc ให้ตัวละครเรา (SackCatch ตามซอร์ส SackCatch.press) · ต้องยืนใต้ต้นเอง · ต้องมี Tool กระสอบอยู่แล้ว: วิธีได้มาไม่อยู่ใน client ของ dump (ต้อง Spy ตอนซื้อ/รับ)" })
     elseif id == "harvest" then
         for _, t in ipairs({ "Coconut", "Durian", "Palm", "Sator" }) do K:toggle(sec, "เก็บ " .. t, base .. "types." .. t) end
         K:slider(sec, "ระยะค้นหา (stud)", base .. "maxDistance", 50, 1500, 50)
@@ -208,6 +247,27 @@ local function systemControls(sec, sys, base)
             local ok, msg = sys.preview(core.ctx)
             core.notify(ok and "Info" or "Error", "ตัวอย่างการขาย", tostring(msg), { dur = 10 })
         end })
+    elseif id == "buy" then
+        K:toggle(sec, "เดินไปหาแม่ค้าปลาก่อนซื้อ", base .. "goToShop", "ShopCatalog ตอบ TOO_FAR ถ้าอยู่ไกลร้าน")
+        K:toggle(sec, "อัปเกรดเบ็ดอัตโนมัติ", base .. "buyRod", "ซื้อเบ็ดที่ server ให้สถานะ buy ตามลำดับ rod_1…rod_5 ไม่เกินเลเวลที่ตั้ง")
+        K:slider(sec, "เบ็ดเลเวลสูงสุดที่จะซื้อ", base .. "maxRodLevel", 1, 5, 1)
+        K:slider(sec, "เงินสำรองที่ไม่แตะ (฿)", base .. "reserve", 0, 50000, 100)
+        K:slider(sec, "ซื้อสูงสุดต่อรอบ (ชิ้น)", base .. "maxPerCycle", 1, 30, 1)
+        K:mapInput(sec, "ซื้อของ id=จำนวนรวม", base .. "wants", "เช่น feed_bag=5, bait_chunk=10 · จำนวนนับรวมตั้งแต่เปิดสคริปต์ · id ในล็อก: feed_bag, crab_trap, bait_chunk, betta_net, betta_bottles, betta_food")
+        sec:Button({ Name = "ดูสินค้าร้านตอนนี้ (ไม่ซื้อ)", Description = "ต้องอยู่ใกล้แม่ค้าปลา", Callback = function()
+            task.spawn(function()
+                local ok, msg = sys.catalogText(core.ctx)
+                core.notify(ok and "Info" or "Error", "ร้านปลา", tostring(msg), { dur = 12 })
+            end)
+        end })
+        sec:Button({ Name = "รีเซ็ตตัวนับที่ซื้อไปแล้ว", Callback = function()
+            sys.resetCounter()
+            core.notify("Info", "Auto Buy", "รีเซ็ตตัวนับแล้ว")
+        end })
+    elseif id == "daily" then
+        K:toggle(sec, "รับรางวัลรายวัน (Claim)", base .. "claimLogin")
+        K:toggle(sec, "รับรางวัลกลุ่ม (GroupClaim)", base .. "claimGroup", "ถ้าไม่ได้อยู่ในกลุ่มของเกม server จะไม่ให้ · ระบบจะพัก 1 ชม. แล้วลองใหม่")
+        sec:Paragraph({ Title = "ยังไม่ทำ", Content = "รางวัลเล่นครบเวลา (play) — ล็อกไม่เห็นคำสั่งรับ · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" ในแท็บ Dump & Spy" })
     elseif id == "resources" then
         K:toggle(sec, "แจ้งเตือนถังเต็ม", base .. "notifyBucketFull")
         K:toggle(sec, "แจ้งเตือนลอบมีของ", base .. "notifyHarvestReady")
@@ -350,6 +410,159 @@ do
     table.sort(lines)
     sY3:Paragraph({ Title = "ต้องการเพิ่มเพื่อเปิดฟีเจอร์ที่ถูกล็อก", Content = table.concat(lines, "\n") })
 end
+
+----------------------------------------------------------------
+-- แท็บ Dump & Spy: เก็บข้อมูลที่ D.MISSING ยังขาด (Spy remote + Dump/Decompile ตามชื่อที่พิมพ์)
+----------------------------------------------------------------
+local DS = req("Tools/DumpSpy")
+pcall(function() -- v4.2: ถ้าดั้มครั้งก่อนไม่จบ (รอยเท้าไม่ขึ้นต้น DONE) บอกว่าค้างตรงไหน
+    local note = DS.crashNote()
+    if note then core.notify("Warning", "ดั้มครั้งก่อนไม่จบ", "รอยเท้าล่าสุด: " .. note, { dur = 14 }) end
+end)
+maid:Give(function() DS.destroy() end)
+local tDS = window:Tab({ Name = "Dump & Spy", Short = "Spy", Icon = "radar", Category = "ระบบ" })
+
+local presetLabels = {}
+for _, p in ipairs(DS.PRESETS) do presetLabels[#presetLabels + 1] = p.label end
+local dsPreset = DS.PRESETS[1]
+local dsDepth, dsCap, dsLimit, dsRequire, dsDecomp = 4, 400, 25, false, true
+local dsBusy = false
+local pHow
+
+local sDa = tDS:Section({ Name = "Dump / Decompile", Side = "Left", Icon = "search" })
+local pDump = sDa:Paragraph({ Title = "ผลล่าสุด", Content = "ยังไม่ได้ดัมพ์ · ผลทั้งหมดรวมเป็นไฟล์เดียวและคัดลอกลงคลิปบอร์ดให้" })
+local inTerm = sDa:Input({ Name = "ชื่อข้อมูลที่ต้องการ", Placeholder = "ReelSim, RubberJob", Callback = function() end,
+    Description = "ใส่ชื่อหรือพาธเต็ม คั่นหลายชื่อด้วย , ได้ เช่น ReplicatedStorage.Shared.ReelSim, RubberJob · พิมพ์ shop:รหัสร้าน (เช่น shop:fish_market) เพื่ออ่านรายการสินค้าร้าน · สคริปต์จะถูกถอดโค้ด โฟลเดอร์จะแสดงต้นไม้ · remote จะแสดงสถานะใน GameData + ล็อก Spy ล่าสุด" })
+sDa:Dropdown({ Name = "ชุดข้อมูลที่ยังขาด", Options = presetLabels, Default = presetLabels[1], Callback = function(v)
+    local p = DS.presetByLabel(v)
+    if p then
+        dsPreset = p
+        if pHow then pHow:SetContent("ขาด: " .. p.missing .. "\nดัมพ์: " .. table.concat(p.targets, ", ") .. "\n" .. p.how) end
+    end
+end })
+sDa:Slider({ Name = "ความลึกต้นไม้ของโฟลเดอร์", Min = 1, Max = 8, Step = 1, Default = dsDepth, Callback = function(v) dsDepth = v end })
+sDa:Slider({ Name = "เพดานจำนวนรายการต่อโฟลเดอร์", Min = 100, Max = 1500, Step = 50, Default = dsCap, Callback = function(v) dsCap = v end })
+sDa:Slider({ Name = "ผลที่ค้นเจอสูงสุดต่อชื่อ", Min = 5, Max = 60, Step = 5, Default = dsLimit, Callback = function(v) dsLimit = v end })
+sDa:Toggle({ Name = "ถอดโค้ดสคริปต์ที่อยู่ในโฟลเดอร์ (สูงสุด 12 ตัว)", Default = dsDecomp, Callback = function(v) dsDecomp = v end })
+sDa:Toggle({ Name = "เรียก require() ดูค่าของ ModuleScript", Default = dsRequire, Callback = function(v) dsRequire = v end,
+    Description = "ได้ค่าคงที่/ตารางที่โมดูลคืน แต่ถ้าโมดูลยังไม่เคยถูกโหลดจะถูกรันขึ้นมา · ปิดไว้เป็นค่าเริ่มต้น" })
+
+local function runDump(label, terms)
+    if dsBusy then core.notify("Warning", "Dump", "กำลังดัมพ์อยู่ รอให้จบก่อน") return end
+    if #terms == 0 then core.notify("Warning", "Dump", "ยังไม่ได้ใส่ชื่อข้อมูลที่ต้องการ") return end
+    dsBusy = true
+    pDump:SetContent("เริ่มดัมพ์ " .. #terms .. " ชื่อ ...")
+    local opt = { depth = dsDepth, cap = dsCap, limit = dsLimit, requireMods = dsRequire, decompChildren = dsDecomp,
+        progress = function(t) pDump:SetContent("กำลังทำ: " .. t) end }
+    task.spawn(function()
+        local ok, res = pcall(DS.dump, label, terms, opt)
+        dsBusy = false
+        if not ok then
+            pDump:SetContent("ผิดพลาด: " .. tostring(res))
+            core.notify("Error", "Dump", tostring(res):sub(1, 160))
+            return
+        end
+        local msg = ("เสร็จ · %d KB · %s · %s"):format(math.floor(res.size / 1024),
+            res.path and ("ไฟล์ " .. res.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(res.err)),
+            res.copied and "คัดลอกลงคลิปบอร์ดแล้ว" or (res.clipSkipped and "ใหญ่เกินคลิปบอร์ด ใช้ไฟล์แทน" or "คัดลอกคลิปบอร์ดไม่ได้"))
+        pDump:SetContent(msg)
+        core.notify((res.path or res.copied) and "Success" or "Warning", "Dump", msg, { dur = 8 })
+    end)
+end
+
+sDa:Button({ Name = "ดัมพ์ชื่อที่พิมพ์", Callback = function()
+    runDump("custom", DS.termsOf(inTerm:Get()))
+end })
+sDa:Button({ Name = "ดัมพ์ตามชุดที่เลือก", Callback = function()
+    runDump(dsPreset.id, dsPreset.targets)
+end })
+sDa:Button({ Name = "ดั้มเดียวครบ (ซอร์สที่ขาด + ค้นตัวเรียก remote + สำรวจ prompt)", Description = "ไฟล์เดียว: ซอร์สโมดูล, บริบทรอบคำ SellFruit/FeedCage/CoconutClimb/ฯลฯ ในซอร์สทั้งเกม, ตาราง prompt ของสวน, attribute · ใช้เวลาประมาณ 1-3 นาที อย่าปิดเกม", Callback = function()
+    if dsBusy then core.notify("Warning", "Dump", "กำลังดัมพ์อยู่ รอให้จบก่อน") return end
+    dsBusy = true
+    pDump:SetContent("เริ่มดั้มเดียวครบ ...")
+    local opt = { depth = dsDepth, cap = dsCap, limit = dsLimit, requireMods = dsRequire, decompChildren = dsDecomp,
+        progress = function(s) pDump:SetContent("กำลังทำ: " .. s) end }
+    task.spawn(function()
+        local ok, res = pcall(DS.sweep, opt)
+        dsBusy = false
+        if not ok then
+            pDump:SetContent("ผิดพลาด: " .. tostring(res))
+            core.notify("Error", "Dump", tostring(res):sub(1, 160))
+            return
+        end
+        local msg = ("เสร็จ · %d KB · สแกน %d/%d สคริปต์ · %s · %s"):format(math.floor(res.size / 1024), res.scanned, res.total,
+            res.path and ("ไฟล์ " .. res.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(res.err)),
+            res.copied and "คัดลอกลงคลิปบอร์ดแล้ว" or (res.clipSkipped and "ใหญ่เกินคลิปบอร์ด ใช้ไฟล์แทน" or "คัดลอกคลิปบอร์ดไม่ได้"))
+        pDump:SetContent(msg)
+        core.notify((res.path or res.copied) and "Success" or "Warning", "Dump", msg, { dur = 10 })
+    end)
+end })
+sDa:Button({ Name = "หยุดดั้ม", Description = "ยกเลิกดัมพ์ที่กำลังทำ · ไฟล์ผลที่ได้ถึงตอนนั้นยังถูกบันทึก", Callback = function()
+    if not dsBusy then core.notify("Warning", "Dump", "ไม่มีงานดัมพ์ที่กำลังทำ") return end
+    DS.cancel()
+    pDump:SetContent("สั่งหยุดแล้ว · รอให้จบรายการปัจจุบัน แล้วจะบันทึกผลเท่าที่ได้")
+end })
+sDa:Button({ Name = "รายการ Remote ทั้งหมด (เทียบกับ GameData)", Callback = function()
+    if dsBusy then return end
+    dsBusy = true
+    local ok, res = pcall(DS.remoteCatalog)
+    dsBusy = false
+    if not ok then core.notify("Error", "Remote", tostring(res):sub(1, 160)) return end
+    local msg = ("%d remote · %s · %s"):format(res.count, res.path and ("ไฟล์ " .. res.path) or "บันทึกไฟล์ไม่ได้", res.copied and "คัดลอกแล้ว" or "คัดลอกไม่ได้")
+    pDump:SetContent(msg)
+    core.notify("Success", "Remote", msg, { dur = 6 })
+end })
+
+local sSp = tDS:Section({ Name = "Spy remote", Side = "Right", Icon = "radar" })
+local pSpyStat = sSp:Paragraph({ Title = "สถานะ Spy", Content = "ปิดอยู่" })
+local pSpyTail = sSp:Paragraph({ Title = "ล่าสุด", Content = "-" })
+pHow = sSp:Paragraph({ Title = "วิธีเก็บข้อมูลของชุดที่เลือก", Content = "ขาด: " .. dsPreset.missing .. "\nดัมพ์: " .. table.concat(dsPreset.targets, ", ") .. "\n" .. dsPreset.how })
+local spyIn, spyRet = true, false
+local inOnly, inIgnore
+local function applyFilter()
+    DS.spyConfig({ only = inOnly and inOnly:Get() or "", ignore = inIgnore and inIgnore:Get() or "", inbound = spyIn, capRet = spyRet })
+end
+sSp:Toggle({ Name = "เปิด Spy", Default = false, Callback = function(v)
+    if v then
+        applyFilter()
+        local ok, why = DS.spyStart({ inbound = spyIn, capRet = spyRet })
+        core.notify(ok and "Success" or "Warning", "Spy", tostring(why), { dur = 6 })
+    else
+        DS.spyStop()
+    end
+end, Description = "จับสิ่งที่เกมส่งไป server (-> ) และสิ่งที่ server ส่งกลับมา (<- ) ใส่เครื่องหมายก่อน/หลังทำสิ่งที่ต้องการเก็บ แล้วกดคัดลอกล็อก" })
+sSp:Toggle({ Name = "จับขาเข้า (server → เรา)", Default = true, Callback = function(v) spyIn = v DS.spyConfig({ inbound = v }) end })
+sSp:Toggle({ Name = "จับค่าตอบของ InvokeServer (ทดลอง)", Default = false, Callback = function(v) spyRet = v DS.spyConfig({ capRet = v }) end,
+    Description = "จำเป็นสำหรับดูว่า server ตอบอะไร (เช่น รายการสินค้า) · ถ้าเปิดแล้วเกมค้างหรือเรียก remote ไม่ผ่าน ให้ปิดทันที (executor บางตัวให้ฟังก์ชันที่ hook ไว้ yield ไม่ได้)" })
+inOnly = sSp:Input({ Name = "เฉพาะ remote (ว่าง = ทั้งหมด)", Placeholder = "RubberJob, GardenAction", Callback = function() applyFilter() end,
+    Description = "คั่นด้วย , · ตรงกับส่วนหนึ่งของพาธ remote" })
+inIgnore = sSp:Input({ Name = "ซ่อน remote", Placeholder = "VehicleControl, Notify", Callback = function() applyFilter() end,
+    Description = "remote ที่ยิงถี่เกิน 25 ครั้ง/วินาที ถูกตัดให้เองและนับว่าข้ามไปกี่ครั้ง" })
+sSp:Button({ Name = "ใช้ตัวกรองของชุดที่เลือก", Callback = function()
+    inOnly:Set(table.concat(dsPreset.remotes, ", "), true)
+    core.notify("Info", "Spy", "เฉพาะ: " .. table.concat(dsPreset.remotes, ", "))
+end })
+local inMark = sSp:Input({ Name = "ชื่อเครื่องหมาย", Placeholder = "ก่อนกรีดยางต้นที่ 1", Callback = function() end })
+sSp:Button({ Name = "ใส่เครื่องหมายในล็อก", Callback = function()
+    DS.spyMark(inMark:Get())
+    core.notify("Info", "Spy", "ใส่เครื่องหมายแล้ว")
+end })
+sSp:Button({ Name = "คัดลอก + บันทึก Spy log (ไฟล์เดียว)", Callback = function()
+    local r = DS.spyExport()
+    local msg = ("%d บรรทัด · %d KB · %s · %s"):format(r.lines, math.floor(r.size / 1024),
+        r.path and ("ไฟล์ " .. r.path) or ("บันทึกไฟล์ไม่ได้: " .. tostring(r.err)), r.copied and "คัดลอกแล้ว" or "คัดลอกคลิปบอร์ดไม่ได้")
+    core.notify((r.path or r.copied) and "Success" or "Warning", "Spy log", msg, { dur = 8 })
+end })
+sSp:Button({ Name = "ล้างล็อก", Callback = function() DS.spyClear() core.notify("Info", "Spy", "ล้างล็อกแล้ว") end })
+
+core.scheduler:addTicker("dsspy", 1, function()
+    if not window:IsVisible() then return end
+    local st = DS.spyStatus()
+    pSpyStat:SetContent(("%s · hook %s · เฝ้า %d remote · ล็อก %d บรรทัด (รวม %d) · ข้ามเพราะถี่ %d%s"):format(
+        st.on and "เปิด" or "ปิด", st.installed and "ติดตั้งแล้ว" or "ยังไม่ติดตั้ง", st.remotes, st.lines, st.count, st.suppressed,
+        (st.on and not st.installed) and (" · " .. st.why) or ""))
+    pSpyTail:SetContent(st.lines > 0 and DS.spyTail(6, 200) or "-")
+end)
 
 TXBoot.set(0.88, "สร้างแท็บตั้งค่า ...")
 local tSet = window:Tab({ Name = "ตั้งค่า", Short = "ตั้งค่า", Icon = "settings", Category = "ระบบ" })
