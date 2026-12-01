@@ -1,4 +1,5 @@
 -- TripleX Hub Ultimate · คนใต้เนทีฟ (PlaceId 129481103505596 · PlaceVersion ที่ใช้ทำ 1653) · single-file build
+-- v4.4.3: กรีดยาง: รอระยะย้ายต้นตาม Config.RubberJob.allowedHop (กันสัญญาณ bigHops) + พักหลังจบกะ (กัน CHAIN) + จุดยืนเทียบแนวราบ · Pathfinding: จุดสุดท้ายต้องเข้าระยะ arrive (เดิมวนจน "ติด") + เวลาต่อจุดตามระยะ · Pause/Resume เปลี่ยนสถานะทันที · Self Test นับระบบจาก SYSTEM_FILES (เดิม 18 ≠ 22 = ไม่ผ่านเสมอ)
 -- v4.4.2: กรีดยางมินิเกม (TapStart → รอ → TapFinish("A|B[:how]") ตาม RubberJobClient/TapMini ใน dump 08:04) · กระสอบ: ถือ Tool Sack ให้ (HarvestTool==TOOL_ID ตาม SackRig.owns) · ปลูกทุเรียน: dump ยืนยันว่าไม่มีโค้ดปลูกทุเรียนฝั่ง client (ระบบยังปิด) · ยังไม่เคยรันในเกม
 -- v4.4.1: แก้ปุ่ม "ดัมพ์ตามชุดที่เลือก" (และดัมพ์ชื่อที่พิมพ์) ค้างทั้งเกม + ไม่ได้ไฟล์ · เขียนไฟล์ทุกหลังจบแต่ละชื่อ · decompile รันในเธรดแยกพร้อม timeout · grep กรองด้วย bytecode ก่อนถอดโค้ด · สแกนชื่อรอบเดียว · ยังไม่เคยรันในเกม
 -- v4.4: แก้กรีดยางตาม dump 2026-12-01 07:34 · Auto Latex Collection (เคาะถ้วยสวน: ถือ Rubber Can/เช็ก Job/เวลาจาก Config.Orchard) · Auto Rubber Tapping (งานกรีดยาง: TapStart→ถือ→TapFinish) · ใหม่ Auto Sack Catch (SackCatch) · พรีเซ็ต dump ใหม่ 3 ชุด · ยังไม่เคยรันในเกม
@@ -2253,6 +2254,11 @@ __MODS['Automation/AutoRubberTapping'] = function(...)
 --   ที่ยังไม่ยืนยัน: server ตรวจเวลา/เกรดอย่างไร (โค้ด server ไม่อยู่ใน dump) · ค่าเริ่มต้น miniMin/miniMax/miniGradeA เป็นค่าที่เลือกเอง
 -- ยกเลิก: RubberJobEvent:FireServer("TapCancel") · ต้นที่กรีดได้ตามโค้ดเกม: tag Orchard.TAG, TreeType="Rubber", FruitCount ≤ 0, JobTapBy ว่างหรือเป็นเรา, พัก TAP.rest วิ/ต้น
 -- จุดยืน: เฟรมต้น = LatexCup.CFrame * CFrame.new(-Types.Rubber.cup.center) · จุดกรีด = เฟรมต้น * TAP.spot (สูตรเดียวกับ RubberJobClient.makeSign)
+-- v4.4.3 (dump rubber_mini 08:04 · Config.RubberJob.GUARD + botSigns/allowedHop ใน Shared = ฝั่ง server ใช้ได้): ธง bot นับ "สัญญาณ" ≥ GUARD.BOT.SIGNS(2)
+--   1) ระยะเวลากรีด SD < SAME_SD หรือ median < MINI.minSeconds+FAST_OVER → ช่วงสุ่ม miniMin–miniMax ผ่าน
+--   2) autoFast ≥ AUTO_FAST → ไม่ส่ง ":how" ผ่าน
+--   3) bigHops ≥ 1: ย้ายระหว่างกรีดไกลเกิน allowedHop(dt, speed) = max(16,speed)·HOP_FACTOR·dt + HOP_SLACK → รอก่อน TapStart จนระยะอยู่ในเกณฑ์ (hopWait)
+--   4) chain ≥ CHAIN: ทำงานต่อกะติดกันช่องว่าง < CHAIN_GAP → พักหลังจบกะ (Paid reason=DONE) shiftRestMin–Max วิ
 -- เกมจ่ายเงินรายนาทีตามจำนวนกรีด (MIN_TAPS_PER_MINUTE) · ถ้า event "Paid" มี reason=FIRED ระบบนี้หยุด 15 นาที · ยังไม่เคยรันในเกม
 local req = ...
 local U = req("Core/Util")
@@ -2277,11 +2283,14 @@ end
 local S = {
     id = "rubber_tap", name = "Auto Rubber Tapping (งานกรีดยาง)", category = "land", order = 7,
     locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
-    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75 },
+    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
     status = "-",
     WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
     lastTap = {},
     haltUntil = 0,
+    restUntil = 0,
+    lastTapAt = nil,
+    lastTapPos = nil,
     events = false,
 }
 
@@ -2335,6 +2344,20 @@ function S.standPoint(spotPos, basePos, out)
     return spotPos + flat.Unit * out
 end
 
+-- บริสุทธิ์: วินาทีที่ต้องรอก่อน TapStart ให้ dist อยู่ใน allowedHop ของเกม (เผื่อ: slack×0.7, factor×0.9)
+-- elapsed = วินาทีตั้งแต่กรีดก่อนหน้า · เกินหน้าต่าง HOP_WINDOW = ไม่ตรวจ (hopOk คืน true)
+function S.hopWait(dist, elapsed, speed, guard)
+    guard = type(guard) == "table" and guard or {}
+    local window = tonumber(guard.HOP_WINDOW) or 60
+    if elapsed == nil or elapsed > window then return 0 end
+    local factor = (tonumber(guard.HOP_FACTOR) or 1.5) * 0.9
+    local slack = (tonumber(guard.HOP_SLACK) or 25) * 0.7
+    local need = (math.max(0, (tonumber(dist) or 0) - slack)) / (math.max(16, tonumber(speed) or 16) * factor)
+    local w = need - elapsed
+    if w <= 0 then return 0 end
+    return math.min(w, window - elapsed + 0.1)
+end
+
 function S.deskPrompt()
     local f = Workspace:FindFirstChild("RubberJob")
     local desk = f and f:FindFirstChild("RubberJobDesk")
@@ -2385,11 +2408,20 @@ function S.cycle(ctx, token)
                 if kind == "Paid" and type(info) == "table" and info.reason == "FIRED" then
                     S.haltUntil = U.now() + 900
                     S.status = "ถูกไล่ออกจากงานกรีดยาง (Paid reason=FIRED) — หยุด 15 นาที"
+                elseif kind == "Paid" and type(info) == "table" and info.reason == "DONE" then
+                    local c = ctx.cfg(S.id)
+                    local lo = math.max(0, tonumber(c.shiftRestMin) or 90)
+                    local hi = math.max(lo, tonumber(c.shiftRestMax) or 180)
+                    S.restUntil = U.now() + lo + (hi - lo) * math.random()
+                    S.lastTapAt, S.lastTapPos = nil, nil
                 end
             end))
         end
     end
     if U.now() < S.haltUntil then return { ok = true, idle = true, msg = S.status, wait = 15 } end
+    if U.now() < S.restUntil then
+        return { ok = true, idle = true, msg = ("พักหลังจบกะ %.0f วิ (กัน GUARD.BOT.CHAIN)"):format(S.restUntil - U.now()), wait = math.min(15, S.restUntil - U.now()) }
+    end
 
     local JC = sharedModule("Config", "RubberJob")
     local O = sharedModule("Config", "Orchard")
@@ -2461,7 +2493,7 @@ function S.cycle(ctx, token)
     end
     if not (tree and tree.Parent and standPos) then return { ok = false, msg = "ต้นยางหายไป" } end
 
-    local okM, whyM = ctx.path:moveTo(standPos, token, { arrive = 2.5, timeout = 45 })
+    local okM, whyM = ctx.path:moveTo(standPos, token, { arrive = 2.5, timeout = 45, flat = true })
     if not okM then
         ctx.target:block(pick.key, cfg.blockSec)
         return { ok = false, msg = "ไปไม่ถึงต้นยาง: " .. tostring(whyM) }
@@ -2469,6 +2501,14 @@ function S.cycle(ctx, token)
     task.wait(0.2)
 
     local startPos = api.pos()
+    if cfg.hopGuard ~= false and S.lastTapAt and S.lastTapPos and startPos then
+        local walk = api.hum() and api.hum().WalkSpeed or 16
+        local w = S.hopWait((startPos - S.lastTapPos).Magnitude, os.clock() - S.lastTapAt, walk, JC.GUARD)
+        if w > 0 then
+            S.status = ("รอ %.1f วิ ก่อนกรีด (ระยะจากต้นก่อน %.0f stud · GUARD.allowedHop)"):format(w, (startPos - S.lastTapPos).Magnitude)
+            if not U.sleep(w, token) then return { ok = false, msg = "cancelled" } end
+        end
+    end
     local s, whyS = api.invoke("RubberJob", 8, "TapStart", tree)
     if not s then return { ok = false, msg = "TapStart: " .. tostring(whyS) } end
     if not s.ok then
@@ -2511,6 +2551,7 @@ function S.cycle(ctx, token)
         return { ok = false, msg = ("TapFinish%s ไม่สำเร็จ: %s"):format(mini and ("(" .. tostring(grade) .. ")") or "", tostring(f.key)) }
     end
     S.lastTap[tree] = os.clock()
+    S.lastTapAt, S.lastTapPos = os.clock(), api.pos()
     local cnt = type(f.args) == "table" and f.args.count or nil
     local tag = mini and (" · เกรด " .. tostring(grade) .. (cnt ~= nil and (" · นับ " .. tostring(cnt)) or "")) or ""
     return { ok = true, msg = ("กรีด %s สำเร็จ%s · นาทีที่ %s กรีดแล้ว %s"):format(tree.Name, tag, tostring(lp:GetAttribute("JobMinute")), tostring(lp:GetAttribute("JobMinuteTaps"))), wait = 0.3 + math.random() * 0.5 }
@@ -4422,6 +4463,8 @@ function TM:register(sys)
 end
 
 local function stepState(r, to, why)
+    -- ระหว่างหยุดชั่วคราว ไม่ให้รอบงานที่กำลังจบเขียนทับ PAUSED (ยกเว้นสถานะจบ: หยุด/ล้มเหลว/เสร็จ)
+    if r.paused and r.machine.state == "PAUSED" and to ~= "STOPPED" and to ~= "FAILED" and to ~= "COMPLETED" and to ~= "PAUSED" then return end
     local ok = r.machine:set(to, why)
     if not ok then r.machine:force(to, why) end
 end
@@ -4559,6 +4602,7 @@ function TM:pause(id)
     if not r or not r.machine:isActive() then return false end
     if r.sys.supportsPause == false then return false, "ระบบนี้หยุดชั่วคราวไม่ได้" end
     r.paused = true
+    stepState(r, SM.S.PAUSED, "หยุดชั่วคราว (รอบที่กำลังทำจะจบก่อน)")
     return true
 end
 
@@ -4566,6 +4610,7 @@ function TM:resume(id)
     local r = self.runners[id]
     if not r or not r.paused then return false end
     r.paused = false
+    if r.machine.state == "PAUSED" then stepState(r, SM.S.WAITING, "ทำต่อ") end
     return true
 end
 
@@ -5119,6 +5164,9 @@ local function systemControls(sec, sys, base)
         K:slider(sec, "มินิเกม: สัดส่วนเกรด A (ที่เหลือ B)", base .. "miniGradeA", 0, 1, 0.05, "A/B นับ 1 ต้นเท่ากันตาม MINI.count")
         K:slider(sec, "ระยะค้นหาต้น (stud)", base .. "maxDistance", 50, 1500, 50)
         K:slider(sec, "พักต้นที่ล้มเหลว (วิ)", base .. "blockSec", 10, 600, 10)
+        K:toggle(sec, "รอให้ระยะย้ายต้นอยู่ในเกณฑ์ก่อนกรีด", base .. "hopGuard", "Config.RubberJob.allowedHop = max(16,ความเร็ว)×1.5×วินาที+25 · เกินเกณฑ์ = สัญญาณ bigHops ของ GUARD.BOT (ใช้ร่วมกับโหมด tween/blink/teleport ได้ปลอดภัยขึ้น)")
+        K:slider(sec, "พักหลังจบกะ: ต่ำสุด (วิ)", base .. "shiftRestMin", 0, 900, 15, "กันสัญญาณ GUARD.BOT.CHAIN (ทำงานต่อกะติดกันช่องว่าง < 60 วิ)")
+        K:slider(sec, "พักหลังจบกะ: สูงสุด (วิ)", base .. "shiftRestMax", 0, 1800, 15)
         sec:Paragraph({ Title = "งานกรีดยางรายวัน", Content = "โหมดถือ: TapStart → ถือ → TapFinish · โหมดมินิเกม (เกมเปิด RubberTapMiniLiveOn): TapStart → รอ → TapFinish(เกรด) ตามซอร์ส RubberJobClient/TapMini · ยังไม่เคยรันในเกม · ใช้คู่กับ Auto Latex Collection ไม่ได้ (เกมปิดปุ่มเคาะถ้วยตอนมี Job)" })
     elseif id == "garden" then
         K:toggle(sec, "ปลูก", base .. "plant")
@@ -6311,6 +6359,13 @@ function P:_pathTweenTo(goal, token, timeout)
     return true
 end
 
+-- ระยะถึง: ปกติ 3 มิติ · โหมด flat (opts.flat) = แนวราบ และต่างความสูงไม่เกิน flatDy (จุดเป้าที่ลอยเหนือพื้น เช่น จุดกรีดยาง)
+function P.reachDist(a, b, flat, flatDy)
+    if not flat then return (a - b).Magnitude end
+    if math.abs(a.Y - b.Y) > (flatDy or 6) then return math.huge end
+    return U.flatDist(a, b)
+end
+
 local function leaveSeat(api)
     local h = api.hum()
     if h and h.SeatPart then
@@ -6357,19 +6412,23 @@ function P:_walkInner(goal, token, timeout)
                 if not api.alive() then return false, "ตัวละครตาย" end
                 root = api.hrp()
                 if not root then return false, "ไม่มีตัวละคร" end
-                if U.flatDist(root.Position, wp.Position) < 3 then reached = true break end
-                if (root.Position - goal).Magnitude <= self.arriveDist then return true end
+                -- จุดสุดท้ายต้องเข้าใกล้กว่า arriveDist (เดิมตัดที่ 3 stud → ถ้า arrive < 3 จะวนลองใหม่จนขึ้น "ติด")
+                local reachAt = (i == #wps) and math.min(3, self.arriveDist * 0.8) or 3
+                if U.flatDist(root.Position, wp.Position) < reachAt then reached = true break end
+                if P.reachDist(root.Position, goal, self._flat) <= self.arriveDist then return true end
                 local now = U.now()
                 samples[#samples + 1] = { t = now, pos = root.Position }
                 if #samples > 60 then table.remove(samples, 1) end
                 if P.isStuck(samples, self.stuckTime, self.stuckMove, now) then stuck = true break end
-                if now - wt0 > 8 then stuck = true break end
+                -- เวลาต่อจุดตามระยะจริง (จุดเดียวยาว ๆ ตอน Pathfinding ล้มเหลว) · ช่วงสั้นใช้ 8 วิ
+                local legLimit = math.max(8, (wp.Position - (wps[i - 1] and wps[i - 1].Position or wp.Position)).Magnitude / math.max(4, h.WalkSpeed) * 1.6 + 2)
+                if now - wt0 > legLimit then stuck = true break end
                 if now - t0 > timeout then h:MoveTo(root.Position) return false, "timeout เดินทาง" end
                 task.wait(0.1)
             end
             if stuck then break end
         end
-        if (api.pos() - goal).Magnitude <= self.arriveDist then return true end
+        if P.reachDist(api.pos(), goal, self._flat) <= self.arriveDist then return true end
         if stuck then
             self.status = ("ติด → คำนวณเส้นทางใหม่ (%d/%d)"):format(attempt, self.maxRepath)
             h.Jump = true
@@ -6413,12 +6472,14 @@ function P:moveTo(goal, token, opts)
     local me = api.pos()
     if not me then return false, "ไม่มีตัวละคร" end
     local arrive = opts.arrive or self.arriveDist
-    if (me - goal).Magnitude <= arrive then return true end
+    local flat = opts.flat == true
+    if P.reachDist(me, goal, flat) <= arrive then return true end
     leaveSeat(api)
     self.target = goal
     self.status = ("ไป (%.0f, %.0f, %.0f) · %.0f stud"):format(goal.X, goal.Y, goal.Z, (me - goal).Magnitude)
     local old = self.arriveDist
     self.arriveDist = arrive
+    self._flat = flat
     local ok, why
     local t = opts.timeout or 60
     if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
@@ -6429,7 +6490,7 @@ function P:moveTo(goal, token, opts)
     -- ยืนยันจากตำแหน่งจริงหลังเคลื่อนที่ทุกโหมด
     if ok then
         local now = api.pos()
-        if not now or (now - goal).Magnitude > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
+        if not now or P.reachDist(now, goal, flat) > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
     end
     self.arriveDist = old
     self.status = ok and "ถึงแล้ว" or ("ไปไม่ถึง: " .. tostring(why))
@@ -7052,8 +7113,9 @@ function T.runInGame(core, window)
         for _, d in ipairs(window._screenGui:GetDescendants()) do if d:IsA("ViewportFrame") then found = true break end end
         assert(found, "ไม่พบ ViewportFrame")
     end)
-    case(out, "ระบบ 18 ตัวลงทะเบียน", function()
-        assert(#core.systems == 18, "มี " .. #core.systems)
+    case(out, "ระบบทุกตัวใน SYSTEM_FILES ลงทะเบียน", function()
+        local want = #req("Core/AutoFarmCore").SYSTEM_FILES
+        assert(#core.systems == want, ("ลงทะเบียน %d จาก %d · %s"):format(#core.systems, want, table.concat(core.loadErrors or {}, " | ")))
         for _, s in ipairs(core.systems) do assert(core.tm:get(s.id), "ไม่มี runner " .. s.id) end
     end)
     case(out, "check() ทุกระบบไม่ error", function()

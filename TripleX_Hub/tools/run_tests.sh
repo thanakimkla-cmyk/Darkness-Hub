@@ -15,5 +15,6 @@ $CHK $(find src -name '*.lua') dist/TripleX_Hub_Ultimate.lua > /dev/null
 echo 'ROOT="."' > /tmp/txh_root.lua
 $RUN /tmp/txh_root.lua tests/offline/mock_roblox.lua tests/offline/harness.lua tests/offline/test_units.lua
 $RUN /tmp/txh_root.lua tests/offline/mock_roblox.lua tests/offline/harness.lua tests/offline/test_boot.lua | grep -v 'โลโก้\|ไอคอน\|^✓\|^ผ่าน'
+$RUN /tmp/txh_root.lua tests/offline/mock_roblox.lua tests/offline/harness.lua tests/offline/test_orchard.lua | grep -v 'โลโก้\|ไอคอน\|^✓\|^ผ่าน'
 python3 tests/test_ui_regression.py | grep -v '^wrote'
 echo "ALL CHECKS PASSED"

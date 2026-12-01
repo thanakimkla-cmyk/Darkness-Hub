@@ -199,6 +199,19 @@ do
     check("jitter bounds", TMm.jittered(10, 0.25, 0) == 7.5 and TMm.jittered(10, 0.25, 1) == 12.5 and TMm.jittered(10, 0) == 10 and TMm.jittered(0.01, 0.5, 0) == 0.05)
 end
 
+-- Rubber hop guard (Config.RubberJob.allowedHop = max(16,v)*1.5*dt + 25)
+do
+    local R = treq("Automation/AutoRubberTapping")
+    local G = { HOP_FACTOR = 1.5, HOP_SLACK = 25, HOP_WINDOW = 60 }
+    check("hopWait: ใกล้ ไม่ต้องรอ", R.hopWait(10, 0, 16, G) == 0)
+    local w = R.hopWait(200, 1, 16, G)
+    local allowed = 16 * 1.5 * (1 + w) + 25
+    check("hopWait: รอจนระยะอยู่ในเกณฑ์", w > 0 and allowed >= 200, ("%.2f %.1f"):format(w, allowed))
+    check("hopWait: เกินหน้าต่าง 60 วิ ไม่รอ", R.hopWait(5000, 61, 16, G) == 0)
+    local P = treq("Managers/PathfindingManager")
+    check("reachDist flat", P.reachDist(Vector3.new(0, 3, 0), Vector3.new(2, 0, 0), true) == 2 and P.reachDist(Vector3.new(0, 20, 0), Vector3.new(0, 0, 0), true) == math.huge)
+end
+
 -- Target rank
 do
     local r = Target.rank({ { key = "far", pos = Vector3.new(100, 0, 0) }, { key = "near", pos = Vector3.new(5, 0, 0) }, { key = "prio", pos = Vector3.new(50, 0, 0), priority = 2 } }, Vector3.new(0, 0, 0), 80)

@@ -28,6 +28,7 @@ end
 local sched = {}
 local cancelled = setmetatable({}, { __mode = "k" })
 local function resume(co, ...)
+    if co == nil then __errors[#__errors + 1] = "task.wait เรียกจาก main thread (ไม่มี coroutine)" return end
     if cancelled[co] or coroutine.status(co) == "dead" then return end
     local ok, err = coroutine.resume(co, ...)
     if not ok then
@@ -325,7 +326,17 @@ function methods.GetPlayers(self) return table.clone(self.__children) end
 function methods.GetUserThumbnailAsync(self, id) return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(id) end
 function methods.GetProductInfo(self) return { Name = "คนใต้เนทีฟ - ชาวใต้แท้ [mock]", IconImageAssetId = 0 } end
 function methods.PreloadAsync(self) end
-function methods.GetTagged(self) return {} end
+-- CollectionService
+__tags = setmetatable({}, { __mode = "k" })
+function methods.GetTagged(self, tag)
+    local out = {}
+    for inst, set in pairs(__tags) do if set[tag] and inst.Parent then out[#out + 1] = inst end end
+    return out
+end
+function methods.AddTag(self, a, b) local inst, tag = a, b if b == nil then inst, tag = self, a end __tags[inst] = __tags[inst] or {} __tags[inst][tag] = true end
+function methods.HasTag(self, a, b) local inst, tag = a, b if b == nil then inst, tag = self, a end return __tags[inst] ~= nil and __tags[inst][tag] == true end
+function methods.GetServerTimeNow(self) return clock + 1000 end
+function methods.EquipTool(self, tool) local c = self.Parent if c then tool.Parent = c end end
 function methods.CreatePath(self) return setmetatable({ Status = Enum.PathStatus.Success }, { __index = { ComputeAsync = function() end, GetWaypoints = function() return {} end } }) end
 function methods.JSONEncode(self, t) return __json.encode(t) end
 function methods.JSONDecode(self, s) return __json.decode(s) end
@@ -531,6 +542,20 @@ function __makeCharacter(pos)
 end
 
 function game:IsLoaded() return true end
+-- require ของ ModuleScript ใน mock: ค่าโมดูลเก็บใน __moduleValues[inst]
+__moduleValues = setmetatable({}, { __mode = "k" })
+function require(m)
+    local v = __moduleValues[m]
+    if v == nil then error("mock require: ไม่มีค่าโมดูลของ " .. tostring(m)) end
+    return v
+end
+function __module(parent, name, value)
+    local m = Instance.new("ModuleScript")
+    m.Name = name
+    m.Parent = parent
+    __moduleValues[m] = value
+    return m
+end
 __genv = {}
 function getgenv() return __genv end
 __services("CoreGui")

@@ -70,6 +70,8 @@ function TM:register(sys)
 end
 
 local function stepState(r, to, why)
+    -- ระหว่างหยุดชั่วคราว ไม่ให้รอบงานที่กำลังจบเขียนทับ PAUSED (ยกเว้นสถานะจบ: หยุด/ล้มเหลว/เสร็จ)
+    if r.paused and r.machine.state == "PAUSED" and to ~= "STOPPED" and to ~= "FAILED" and to ~= "COMPLETED" and to ~= "PAUSED" then return end
     local ok = r.machine:set(to, why)
     if not ok then r.machine:force(to, why) end
 end
@@ -207,6 +209,7 @@ function TM:pause(id)
     if not r or not r.machine:isActive() then return false end
     if r.sys.supportsPause == false then return false, "ระบบนี้หยุดชั่วคราวไม่ได้" end
     r.paused = true
+    stepState(r, SM.S.PAUSED, "หยุดชั่วคราว (รอบที่กำลังทำจะจบก่อน)")
     return true
 end
 
@@ -214,6 +217,7 @@ function TM:resume(id)
     local r = self.runners[id]
     if not r or not r.paused then return false end
     r.paused = false
+    if r.machine.state == "PAUSED" then stepState(r, SM.S.WAITING, "ทำต่อ") end
     return true
 end
 

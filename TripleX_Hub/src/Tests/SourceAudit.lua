@@ -60,8 +60,9 @@ function T.runInGame(core, window)
         for _, d in ipairs(window._screenGui:GetDescendants()) do if d:IsA("ViewportFrame") then found = true break end end
         assert(found, "ไม่พบ ViewportFrame")
     end)
-    case(out, "ระบบ 18 ตัวลงทะเบียน", function()
-        assert(#core.systems == 18, "มี " .. #core.systems)
+    case(out, "ระบบทุกตัวใน SYSTEM_FILES ลงทะเบียน", function()
+        local want = #req("Core/AutoFarmCore").SYSTEM_FILES
+        assert(#core.systems == want, ("ลงทะเบียน %d จาก %d · %s"):format(#core.systems, want, table.concat(core.loadErrors or {}, " | ")))
         for _, s in ipairs(core.systems) do assert(core.tm:get(s.id), "ไม่มี runner " .. s.id) end
     end)
     case(out, "check() ทุกระบบไม่ error", function()

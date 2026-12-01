@@ -4,8 +4,15 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 74/74, boot+integration 61/61, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 78/78, boot+integration 60/60, orchard 17/17, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## v4.4.3 (2026-12-01) — ฐานคือ v4.4.2 ที่ผู้ใช้ส่งมา (original/TripleX_Hub_Ultimate_v4_4_2_received.lua · unpack ด้วย tools/unpack_build.py)
+- dump rubber_mini/sack_get/durian_plant 08:03–08:04 ตรวจกับโค้ด v4.4.2: กรีดยาง (TapStart → TapFinish("A"/"B") · โหมดถือ) และกระสอบ (SackCatch ช่วง grade) ตรงกับซอร์สเกม
+- ปลูกทุเรียน: ไม่มีโค้ดฝั่ง client (grep Plant = สวนผักเท่านั้น · Sapling/Seedling/PlantTree = 0 · Config.Garden ไม่มีทุเรียน) → ยังล็อก · ต้องถามผู้ใช้ว่าในเกมปลูกที่ไหน/ปุ่มอะไร
+- กระสอบ: วิธีได้ Tool Sack/SackUntil ไม่อยู่ใน client → ต้องการ Spy ตอนได้กระสอบ
+- แก้: hop guard + พักหลังจบกะ (Config.RubberJob.GUARD/botSigns), Pathfinding arrive bug, Pause ทันที, Self Test นับระบบ
+- ทดสอบ: tests/offline/test_orchard.lua (server จำลองตามกติกาใน dump)
 
 ## คำตอบผู้ใช้ (2026-11-30)
 - ระบบปลูกทุเรียน: รอข้อมูลเพิ่ม (มีในเกมจริง) → `planting` ถูกล็อกพร้อมเหตุผล

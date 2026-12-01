@@ -7,6 +7,11 @@
 --   ที่ยังไม่ยืนยัน: server ตรวจเวลา/เกรดอย่างไร (โค้ด server ไม่อยู่ใน dump) · ค่าเริ่มต้น miniMin/miniMax/miniGradeA เป็นค่าที่เลือกเอง
 -- ยกเลิก: RubberJobEvent:FireServer("TapCancel") · ต้นที่กรีดได้ตามโค้ดเกม: tag Orchard.TAG, TreeType="Rubber", FruitCount ≤ 0, JobTapBy ว่างหรือเป็นเรา, พัก TAP.rest วิ/ต้น
 -- จุดยืน: เฟรมต้น = LatexCup.CFrame * CFrame.new(-Types.Rubber.cup.center) · จุดกรีด = เฟรมต้น * TAP.spot (สูตรเดียวกับ RubberJobClient.makeSign)
+-- v4.4.3 (dump rubber_mini 08:04 · Config.RubberJob.GUARD + botSigns/allowedHop ใน Shared = ฝั่ง server ใช้ได้): ธง bot นับ "สัญญาณ" ≥ GUARD.BOT.SIGNS(2)
+--   1) ระยะเวลากรีด SD < SAME_SD หรือ median < MINI.minSeconds+FAST_OVER → ช่วงสุ่ม miniMin–miniMax ผ่าน
+--   2) autoFast ≥ AUTO_FAST → ไม่ส่ง ":how" ผ่าน
+--   3) bigHops ≥ 1: ย้ายระหว่างกรีดไกลเกิน allowedHop(dt, speed) = max(16,speed)·HOP_FACTOR·dt + HOP_SLACK → รอก่อน TapStart จนระยะอยู่ในเกณฑ์ (hopWait)
+--   4) chain ≥ CHAIN: ทำงานต่อกะติดกันช่องว่าง < CHAIN_GAP → พักหลังจบกะ (Paid reason=DONE) shiftRestMin–Max วิ
 -- เกมจ่ายเงินรายนาทีตามจำนวนกรีด (MIN_TAPS_PER_MINUTE) · ถ้า event "Paid" มี reason=FIRED ระบบนี้หยุด 15 นาที · ยังไม่เคยรันในเกม
 local req = ...
 local U = req("Core/Util")
@@ -31,11 +36,14 @@ end
 local S = {
     id = "rubber_tap", name = "Auto Rubber Tapping (งานกรีดยาง)", category = "land", order = 7,
     locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
-    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75 },
+    defaults = { applyJob = true, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
     status = "-",
     WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
     lastTap = {},
     haltUntil = 0,
+    restUntil = 0,
+    lastTapAt = nil,
+    lastTapPos = nil,
     events = false,
 }
 
@@ -89,6 +97,20 @@ function S.standPoint(spotPos, basePos, out)
     return spotPos + flat.Unit * out
 end
 
+-- บริสุทธิ์: วินาทีที่ต้องรอก่อน TapStart ให้ dist อยู่ใน allowedHop ของเกม (เผื่อ: slack×0.7, factor×0.9)
+-- elapsed = วินาทีตั้งแต่กรีดก่อนหน้า · เกินหน้าต่าง HOP_WINDOW = ไม่ตรวจ (hopOk คืน true)
+function S.hopWait(dist, elapsed, speed, guard)
+    guard = type(guard) == "table" and guard or {}
+    local window = tonumber(guard.HOP_WINDOW) or 60
+    if elapsed == nil or elapsed > window then return 0 end
+    local factor = (tonumber(guard.HOP_FACTOR) or 1.5) * 0.9
+    local slack = (tonumber(guard.HOP_SLACK) or 25) * 0.7
+    local need = (math.max(0, (tonumber(dist) or 0) - slack)) / (math.max(16, tonumber(speed) or 16) * factor)
+    local w = need - elapsed
+    if w <= 0 then return 0 end
+    return math.min(w, window - elapsed + 0.1)
+end
+
 function S.deskPrompt()
     local f = Workspace:FindFirstChild("RubberJob")
     local desk = f and f:FindFirstChild("RubberJobDesk")
@@ -139,11 +161,20 @@ function S.cycle(ctx, token)
                 if kind == "Paid" and type(info) == "table" and info.reason == "FIRED" then
                     S.haltUntil = U.now() + 900
                     S.status = "ถูกไล่ออกจากงานกรีดยาง (Paid reason=FIRED) — หยุด 15 นาที"
+                elseif kind == "Paid" and type(info) == "table" and info.reason == "DONE" then
+                    local c = ctx.cfg(S.id)
+                    local lo = math.max(0, tonumber(c.shiftRestMin) or 90)
+                    local hi = math.max(lo, tonumber(c.shiftRestMax) or 180)
+                    S.restUntil = U.now() + lo + (hi - lo) * math.random()
+                    S.lastTapAt, S.lastTapPos = nil, nil
                 end
             end))
         end
     end
     if U.now() < S.haltUntil then return { ok = true, idle = true, msg = S.status, wait = 15 } end
+    if U.now() < S.restUntil then
+        return { ok = true, idle = true, msg = ("พักหลังจบกะ %.0f วิ (กัน GUARD.BOT.CHAIN)"):format(S.restUntil - U.now()), wait = math.min(15, S.restUntil - U.now()) }
+    end
 
     local JC = sharedModule("Config", "RubberJob")
     local O = sharedModule("Config", "Orchard")
@@ -215,7 +246,7 @@ function S.cycle(ctx, token)
     end
     if not (tree and tree.Parent and standPos) then return { ok = false, msg = "ต้นยางหายไป" } end
 
-    local okM, whyM = ctx.path:moveTo(standPos, token, { arrive = 2.5, timeout = 45 })
+    local okM, whyM = ctx.path:moveTo(standPos, token, { arrive = 2.5, timeout = 45, flat = true })
     if not okM then
         ctx.target:block(pick.key, cfg.blockSec)
         return { ok = false, msg = "ไปไม่ถึงต้นยาง: " .. tostring(whyM) }
@@ -223,6 +254,14 @@ function S.cycle(ctx, token)
     task.wait(0.2)
 
     local startPos = api.pos()
+    if cfg.hopGuard ~= false and S.lastTapAt and S.lastTapPos and startPos then
+        local walk = api.hum() and api.hum().WalkSpeed or 16
+        local w = S.hopWait((startPos - S.lastTapPos).Magnitude, os.clock() - S.lastTapAt, walk, JC.GUARD)
+        if w > 0 then
+            S.status = ("รอ %.1f วิ ก่อนกรีด (ระยะจากต้นก่อน %.0f stud · GUARD.allowedHop)"):format(w, (startPos - S.lastTapPos).Magnitude)
+            if not U.sleep(w, token) then return { ok = false, msg = "cancelled" } end
+        end
+    end
     local s, whyS = api.invoke("RubberJob", 8, "TapStart", tree)
     if not s then return { ok = false, msg = "TapStart: " .. tostring(whyS) } end
     if not s.ok then
@@ -265,6 +304,7 @@ function S.cycle(ctx, token)
         return { ok = false, msg = ("TapFinish%s ไม่สำเร็จ: %s"):format(mini and ("(" .. tostring(grade) .. ")") or "", tostring(f.key)) }
     end
     S.lastTap[tree] = os.clock()
+    S.lastTapAt, S.lastTapPos = os.clock(), api.pos()
     local cnt = type(f.args) == "table" and f.args.count or nil
     local tag = mini and (" · เกรด " .. tostring(grade) .. (cnt ~= nil and (" · นับ " .. tostring(cnt)) or "")) or ""
     return { ok = true, msg = ("กรีด %s สำเร็จ%s · นาทีที่ %s กรีดแล้ว %s"):format(tree.Name, tag, tostring(lp:GetAttribute("JobMinute")), tostring(lp:GetAttribute("JobMinuteTaps"))), wait = 0.3 + math.random() * 0.5 }

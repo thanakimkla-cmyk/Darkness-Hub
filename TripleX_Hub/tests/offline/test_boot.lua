@@ -98,7 +98,7 @@ if not core then report("boot") return end
 local window = core.window
 check("window revealed after loader", window._gate == false and window._visible == true)
 check("tabs >= 12 (rail + group pages)", #window._tabs >= 12, #window._tabs)
-check("15 systems", #core.systems == 15, #core.systems)
+check("all SYSTEM_FILES registered", #core.systems == #treq("Core/AutoFarmCore").SYSTEM_FILES, #core.systems)
 check("no load errors", #core.loadErrors == 0, core.loadErrors[1])
 local vpf = false
 for _, d in ipairs(winGui:GetDescendants()) do if d.ClassName == "ViewportFrame" then vpf = true end end
@@ -118,13 +118,13 @@ check("resource have money", core.res.have.money == 1500)
 local okPl, whyPl = core:startSystem("planting")
 check("durian planting waits for data", okPl == false and tostring(whyPl):find("รอข้อมูล", 1, true) ~= nil, whyPl)
 local okF, whyF = core:startSystem("fishing")
-check("fishing gated without solver", okF == false and tostring(whyF):find("FightSolver", 1, true) ~= nil, whyF)
+check("fishing gated (ReelSim ไม่มีใน mock)", okF == false and tostring(whyF) ~= "", whyF)
 
--- Latex: เดิน+กด prompt+ยืนยันจากโมเดลหาย
+-- Latex (v4.4: StartCut/FinishCut + ถือ Rubber Can + Config.Orchard): mock นี้ไม่มี Config.Orchard → ต้องรอพร้อมเหตุผล ไม่ crash
 check("latex start", core:startSystem("latex"))
-__run(30)
-check("latex collected 2", (core.stats.gained.latex or 0) == 2, core.stats.gained.latex)
-check("latex prompts used via fireproximityprompt", #proxFired >= 2)
+__run(5)
+local lst, lwhy = core:stateOf("latex")
+check("latex waits with reason (no Config.Orchard)", lst == "WAITING" and tostring(lwhy):find("Config.Orchard", 1, true) ~= nil, tostring(lst) .. " " .. tostring(lwhy))
 runAsync(function() core:stopSystem("latex") end)
 __run(1)
 check("latex stopped", core:stateOf("latex") == "STOPPED", core:stateOf("latex"))
@@ -171,28 +171,28 @@ do
         core.config:set("general.moveMode", mode)
         core.config:set("general.walkSpeed", mode == "walk" and 40 or 0)
         local me = core.api.pos()
-        local m = Instance.new("Model") m.Name = "MV" .. i m:SetAttribute("TreeType", "Rubber") m.Parent = OF
-        local sp = part("PromptSpot", me + Vector3.new(60, 0, 20), m)
-        local pr = Instance.new("ProximityPrompt") pr.Name = "LatexPrompt" pr.HoldDuration = 2 pr.MaxActivationDistance = 5 pr.Parent = sp
-        local before = core.stats.gained.latex or 0
-        core:startSystem("latex")
+        local m = Instance.new("Model") m.Name = "MV" .. i m:SetAttribute("TreeType", "Coconut") m:SetAttribute("SizeKey", "FRUIT_SIZE_SMALL") m.Parent = OD
+        local b = part("Body", me + Vector3.new(60, 0, 20), m)
+        local pr = Instance.new("ProximityPrompt") pr.ActionText = "เก็บ" pr.MaxActivationDistance = 5 pr.Parent = b
+        local before = core.stats.gained.fruit_Coconut or 0
+        core:startSystem("harvest")
         __run(25)
-        runAsync(function() core:stopSystem("latex") end)
-        check("move mode " .. mode .. " reaches + collects", (core.stats.gained.latex or 0) == before + 1, core.path.status)
+        runAsync(function() core:stopSystem("harvest") end)
+        check("move mode " .. mode .. " reaches + collects", (core.stats.gained.fruit_Coconut or 0) == before + 1, core.path.status)
         check("move mode " .. mode .. " restores WalkSpeed", hum.WalkSpeed == 16, hum.WalkSpeed)
     end
     core.config:set("general.moveMode", "walk")
     core.config:set("general.walkSpeed", 0)
 end
 
--- Lock conflict: latex + harvest ใช้ character เดียวกัน
-local m2 = Instance.new("Model") m2.Name = "D5599" m2:SetAttribute("TreeType", "Rubber") m2.Parent = OF
-local sp = part("PromptSpot", Vector3.new(400, 9.8, 900), m2)
-local pr2 = Instance.new("ProximityPrompt") pr2.Name = "LatexPrompt" pr2.HoldDuration = 2 pr2.MaxActivationDistance = 5 pr2.Parent = sp
-core:startSystem("latex")
-__run(0.5)
-core.mtc:acquire("probe", { "character" })
-check("character locked by latex or free", core.mtc:isHeld("character") ~= nil)
+-- Lock: harvest ถือล็อก character ระหว่างเดินไปผลไม้ไกล
+local m2 = Instance.new("Model") m2.Name = "D5599" m2:SetAttribute("TreeType", "Coconut") m2.Parent = OD
+local b2 = part("Body", Vector3.new(400, 9.8, 900), m2)
+local pr2 = Instance.new("ProximityPrompt") pr2.ActionText = "เก็บ" pr2.MaxActivationDistance = 5 pr2.Parent = b2
+core:startSystem("harvest")
+__run(1)
+local okProbe = core.mtc:acquire("probe", { "character" })
+check("character held by harvest → probe rejected", okProbe == false and core.mtc:isHeld("character") == "harvest", tostring(core.mtc:isHeld("character")))
 core.mtc:release("probe")
 runAsync(function() core:stopAll() end)
 __run(2)
@@ -237,13 +237,14 @@ check("preset save", core.config:save("ทดสอบ"))
 
 -- Self test ในเกม (บน mock)
 local Tests = treq("Tests/SourceAudit")
-local okT, rep = Tests.runInGame(core, window)
+local rep
+runAsync(function() local _ _, rep = Tests.runInGame(core, window) end, 60)
 check("in-game self test runs", type(rep) == "string")
 print(rep)
 
 -- Dashboard update ไม่ error
-local okD = pcall(function() for _ = 1, 3 do __run(1) end end)
-check("dashboard ticks", okD)
+local okD, errD = pcall(function() for _ = 1, 3 do __run(1) end end)
+check("dashboard ticks", okD, errD)
 
 -- Respawn: ตัวละครใหม่ → preview สร้างใหม่ ไม่ซ้ำ
 local oldChar = game:GetService("Players").LocalPlayer.Character

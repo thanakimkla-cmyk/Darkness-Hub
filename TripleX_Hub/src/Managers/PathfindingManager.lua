@@ -110,6 +110,13 @@ function P:_pathTweenTo(goal, token, timeout)
     return true
 end
 
+-- ระยะถึง: ปกติ 3 มิติ · โหมด flat (opts.flat) = แนวราบ และต่างความสูงไม่เกิน flatDy (จุดเป้าที่ลอยเหนือพื้น เช่น จุดกรีดยาง)
+function P.reachDist(a, b, flat, flatDy)
+    if not flat then return (a - b).Magnitude end
+    if math.abs(a.Y - b.Y) > (flatDy or 6) then return math.huge end
+    return U.flatDist(a, b)
+end
+
 local function leaveSeat(api)
     local h = api.hum()
     if h and h.SeatPart then
@@ -156,19 +163,23 @@ function P:_walkInner(goal, token, timeout)
                 if not api.alive() then return false, "ตัวละครตาย" end
                 root = api.hrp()
                 if not root then return false, "ไม่มีตัวละคร" end
-                if U.flatDist(root.Position, wp.Position) < 3 then reached = true break end
-                if (root.Position - goal).Magnitude <= self.arriveDist then return true end
+                -- จุดสุดท้ายต้องเข้าใกล้กว่า arriveDist (เดิมตัดที่ 3 stud → ถ้า arrive < 3 จะวนลองใหม่จนขึ้น "ติด")
+                local reachAt = (i == #wps) and math.min(3, self.arriveDist * 0.8) or 3
+                if U.flatDist(root.Position, wp.Position) < reachAt then reached = true break end
+                if P.reachDist(root.Position, goal, self._flat) <= self.arriveDist then return true end
                 local now = U.now()
                 samples[#samples + 1] = { t = now, pos = root.Position }
                 if #samples > 60 then table.remove(samples, 1) end
                 if P.isStuck(samples, self.stuckTime, self.stuckMove, now) then stuck = true break end
-                if now - wt0 > 8 then stuck = true break end
+                -- เวลาต่อจุดตามระยะจริง (จุดเดียวยาว ๆ ตอน Pathfinding ล้มเหลว) · ช่วงสั้นใช้ 8 วิ
+                local legLimit = math.max(8, (wp.Position - (wps[i - 1] and wps[i - 1].Position or wp.Position)).Magnitude / math.max(4, h.WalkSpeed) * 1.6 + 2)
+                if now - wt0 > legLimit then stuck = true break end
                 if now - t0 > timeout then h:MoveTo(root.Position) return false, "timeout เดินทาง" end
                 task.wait(0.1)
             end
             if stuck then break end
         end
-        if (api.pos() - goal).Magnitude <= self.arriveDist then return true end
+        if P.reachDist(api.pos(), goal, self._flat) <= self.arriveDist then return true end
         if stuck then
             self.status = ("ติด → คำนวณเส้นทางใหม่ (%d/%d)"):format(attempt, self.maxRepath)
             h.Jump = true
@@ -212,12 +223,14 @@ function P:moveTo(goal, token, opts)
     local me = api.pos()
     if not me then return false, "ไม่มีตัวละคร" end
     local arrive = opts.arrive or self.arriveDist
-    if (me - goal).Magnitude <= arrive then return true end
+    local flat = opts.flat == true
+    if P.reachDist(me, goal, flat) <= arrive then return true end
     leaveSeat(api)
     self.target = goal
     self.status = ("ไป (%.0f, %.0f, %.0f) · %.0f stud"):format(goal.X, goal.Y, goal.Z, (me - goal).Magnitude)
     local old = self.arriveDist
     self.arriveDist = arrive
+    self._flat = flat
     local ok, why
     local t = opts.timeout or 60
     if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
@@ -228,7 +241,7 @@ function P:moveTo(goal, token, opts)
     -- ยืนยันจากตำแหน่งจริงหลังเคลื่อนที่ทุกโหมด
     if ok then
         local now = api.pos()
-        if not now or (now - goal).Magnitude > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
+        if not now or P.reachDist(now, goal, flat) > arrive + 4 then ok, why = false, "เคลื่อนที่จบแต่ตำแหน่งจริงยังไม่ถึง (ถูกดึงกลับ?)" end
     end
     self.arriveDist = old
     self.status = ok and "ถึงแล้ว" or ("ไปไม่ถึง: " .. tostring(why))
