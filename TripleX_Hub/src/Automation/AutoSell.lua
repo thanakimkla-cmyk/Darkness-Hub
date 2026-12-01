@@ -7,6 +7,7 @@ local U = req("Core/Util")
 local D = req("Core/GameData")
 local C = req("Automation/Common")
 local Inv = req("Managers/InventoryManager")
+local Tier = req("Automation/FishTier")
 
 local S = {
     id = "sell", name = "Auto Sell (ขายปลา/ปู)", category = "market", order = 1,
@@ -46,8 +47,12 @@ function S.priceRatio(items)
     return p / q
 end
 
+-- keepMinTier: ระดับปลาที่เก็บใส่กระชัง (ตั้งในระบบตกปลา) · S.keepOff = true ชั่วคราวเมื่อกระชังเต็ม
+S.keepMinTier = 0
 function S.rules(cfg)
+    local minTier = (not S.keepOff) and (tonumber(S.keepMinTier) or 0) or 0
     return {
+        keepTier = minTier > 0 and function(species) return Tier.keep(species, minTier) end or nil,
         sellFish = cfg.sellFish, sellCrabs = cfg.sellCrabs, skipStolen = cfg.skipStolen,
         protectMutations = cfg.protectMutations, protectSpecies = cfg.protectSpecies,
         protectMinWeight = cfg.protectMinWeight, protectMinPrice = cfg.protectMinPrice, keepPerSpecies = cfg.keepPerSpecies,

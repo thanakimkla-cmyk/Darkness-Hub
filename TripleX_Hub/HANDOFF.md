@@ -4,8 +4,16 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 131/131, boot+integration 60/60, orchard 17/17, flows 30/30, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 140/140, boot+integration 60/60, orchard 17/17, flows 34/34, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## v4.5.2 (2026-12-01) — ผู้ใช้: เปิดตกปลาแล้วยืนนิ่งทั้งบนบก/บนแพ (สถานะ "ยังไม่รู้ plotIndex (รอ StateChanged)")
+- สาเหตุ: เกมส่ง StateChanged เฉพาะตอนข้อมูลเปลี่ยน → เปิดสคริปต์ตอนอยู่ในเกมแล้ว api.state = nil → Plot.plotModel คืน nil ทุกรอบ
+- แก้: Plot.plotModel สแกน Workspace.Map.Plots.Plot_NN ที่ลูก (Decor) มี attr OwnerUserId = UserId เรา (Workspace dump) · Plot.plotIndex ใช้กับ FeedCage · ถังอ่าน attr ผู้เล่น BucketCount/BucketCap
+- ใหม่: cageMinTier (ระดับจาก Shared.Config.Fish Species[x].rarity · RarityOrder) → Auto Sell ข้ามตัวที่ระดับถึง (Inv.isProtected keepTier) → Auto Fishing.keepRun: ขายตัวอื่น → ไปแพ → FishBucket Pour (BUCKET_POURED_CAGE) · กระชังเต็ม = ปิดการเก็บ 10 นาที · cageCare: ให้อาหาร/ขายปลาโต ด้วยขั้นตอนของ CageLoop เมื่ออยู่ใกล้แพ
+- มินิเกมกุญแจมือ: dump cuff 10:54 ได้ CuffPull + Shared.CuffTug · ค่าใน CuffTugPress มาจาก PlayerScripts.CrabTrap.PullGame.play (ยังไม่มีโค้ด) → เพิ่มลงพรีเซ็ต dump "cuff"
+- Spy 11:00: ขี่มอไซค์หนีตำรวจ NPC → Notify POLICE_AI_ESCAPED แล้ว WANTED_CLEAR ใน ~6 วิ (หนีด้วยรถได้จริง)
+- ผู้ใช้ตอบ "ทะเลปิด" = พิมพ์ผิดจาก "ทะเลเปิด" (ไม่ต้องเพิ่มโซน)
 
 ## v4.5.1 (2026-12-01) — ผลทดสอบในเกมจากผู้ใช้ (spy_1201_101803 / 102156 + รูป 6 รูป)
 | ปัญหาที่ผู้ใช้เจอ | สาเหตุ | แก้ |

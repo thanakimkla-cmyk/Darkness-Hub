@@ -303,6 +303,35 @@ do
     local cu = Fish.seaSpot({ spot = "custom", seaX = 10, seaZ = 20 })
     check("fish spot custom", cu.x == 10 and cu.z == 20)
 
+    local Tier = treq("Automation/FishTier")
+    check("tier: Barramundi = Rare(3)", Tier.rank("Barramundi") == 3 and Tier.rank("GiantGrouper") == 5 and Tier.rank("Mackerel") == 1)
+    check("tier keep ≥ ที่เลือก", Tier.keep("Barramundi", 3) and Tier.keep("Cobia", 3) and not Tier.keep("Kawakawa", 3))
+    check("tier ปิด (0) ไม่เก็บ · ปลาผิดกฎหมาย/ไม่รู้จักไม่เก็บ", not Tier.keep("GiantGrouper", 0) and not Tier.keep("MantaRay", 1) and not Tier.keep("Nope", 1))
+    check("tier anyKeep", Tier.anyKeep({ { species = "Mackerel" }, { species = "RedSnapper" } }, 3) and not Tier.anyKeep({ { species = "Mackerel" } }, 3))
+    local protected = Inv.isProtected({ kind = "fish", species = "Barramundi", price = 10 }, { keepTier = function(sp) return Tier.keep(sp, 3) end })
+    check("sell: ปลาระดับถึงเกณฑ์ไม่ขาย", protected == true)
+    check("sell: ปลาระดับต่ำขายได้", Inv.isProtected({ kind = "fish", species = "Mackerel", price = 10 }, { keepTier = function(sp) return Tier.keep(sp, 3) end }) == false)
+
+    -- หาแพของเราจาก OwnerUserId เมื่อยังไม่มี StateChanged.plotIndex
+    local Plot = treq("Automation/Plot")
+    local lp0 = game:GetService("Players").LocalPlayer
+    local map = workspace:FindFirstChild("Map") or Instance.new("Folder", workspace) map.Name = "Map"
+    local plots = map:FindFirstChild("Plots") or Instance.new("Folder", map) plots.Name = "Plots"
+    local other = Instance.new("Model", plots) other.Name = "Plot_02"
+    local od = Instance.new("Folder", other) od.Name = "Decor" od:SetAttribute("OwnerUserId", 1)
+    local mine = Instance.new("Model", plots) mine.Name = "Plot_09"
+    local md = Instance.new("Folder", mine) md.Name = "Decor" md:SetAttribute("OwnerUserId", lp0.UserId)
+    local fakeApi = { state = nil, lp = lp0 }
+    check("plot: ไม่มี plotIndex → หาแปลงจาก Decor.OwnerUserId", Plot.plotModel(fakeApi) == mine and Plot.plotIndex(fakeApi) == 9)
+    fakeApi.state = { plotIndex = 2 }
+    check("plot: มี plotIndex ใช้ก่อน", Plot.plotModel(fakeApi) == other)
+    map:Destroy()
+    Plot.cached = nil
+    lp0:SetAttribute("BucketCount", 7) lp0:SetAttribute("BucketCap", 7)
+    local b = Fish.bucketInfo({ lp = lp0 }, nil)
+    check("fish: ถังจาก attr ผู้เล่นเมื่อยังไม่มี StateChanged", b.count == 7 and b.cap == 7)
+    lp0:SetAttribute("BucketCount", nil) lp0:SetAttribute("BucketCap", nil)
+
     local RT = treq("Automation/AutoRubberTapping")
     local g1, g0, gm = RT.tapGap({}, 1), RT.tapGap({}, 0), RT.tapGap({}, 0.25)
     check("tapGap ช่วง 1–10", g1 == 1 and g0 == 10 and gm > 1 and gm < 10, ("%s %s %s"):format(g1, g0, gm))

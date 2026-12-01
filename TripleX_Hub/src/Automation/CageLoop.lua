@@ -85,7 +85,7 @@ function S.feedCage(ctx, token, i, cfg)
     if not center then return { ok = false, msg = why } end
     local okM, whyM = ctx.path:moveTo(center + Vector3.new(0, 2.5, 0), token, { arrive = cfg.feedReach or 7, timeout = 120, flat = true })
     if not okM then return { ok = false, msg = "ไปกระชังไม่ถึง: " .. tostring(whyM) } end
-    local plot = api.state and api.state.plotIndex
+    local plot = Plot.plotIndex(api)
     local r, w = api.invoke("FeedCage", 8, plot, i)
     if not r then return { ok = false, msg = "FeedCage: " .. tostring(w) } end
     if r.ok then

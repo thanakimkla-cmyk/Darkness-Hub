@@ -158,7 +158,7 @@ D.MISSING = {
     FuelFlow        = { value = UNSET, need = "ลำดับเติมน้ำมันจริง: ล็อก Spy 2026-12-01 ไม่มี remote เติมน้ำมัน (เห็นแค่ Notify FUEL_HOSE_HINT / FUEL_BOTTLE_GIFT_GOT / FUEL_BOTTLE_GIFT_GAVE) → ใช้พรีเซ็ต \"เติมน้ำมัน\" ในแท็บ Dump & Spy · ระบบ Auto Refuel ปัจจุบันยังใช้ลำดับที่อนุมาน (ยังไม่ยืนยัน)" },
     RubberCanPour   = { value = UNSET, need = "ขั้นเทกระป๋องยางที่เต็ม (Cups = capacity) ลงตะกร้า/ขาย · โค้ดอยู่ใน Orchard.Prompts/BasketRig ที่ยังไม่อยู่ใน dump → พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\"" },
     SackAcquire     = { value = UNSET, need = "วิธีได้กระสอบทุเรียน (Tool Sack / attr SackAuto) · ไม่อยู่ใน dump → พรีเซ็ต \"กระสอบทุเรียน\"" },
-    CuffTugFlow     = { value = UNSET, need = "มินิเกมดิ้นหลุด: CuffTugPress(n) ส่งจาก PlayerScripts.CuffPull (Spy 1.59/-1/5.34) · ต้องถอดโค้ด CuffPull + Shared.CuffTug (พรีเซ็ต dump \"cuff\") ก่อนระบบจะกดถูกจังหวะได้แน่นอน" },
+    CuffTugFlow     = { value = UNSET, need = "มินิเกมดิ้นหลุด (dump 10:54): CuffPull เรียก PlayerScripts.CrabTrap.PullGame.play(gui, {beats=attr CuffTugBeats, window=CuffTugWindow, speed=CuffTugSpeed, seed=CuffTugSeed}) แล้ว onBeat → CuffTug.press(miss and -1 or ค่า) · ต้องถอดโค้ด PullGame (พรีเซ็ต dump \"cuff\" รอบใหม่) จึงจะรู้ว่าค่าคืออะไร" },
     DailyPlayClaim  = { value = UNSET, need = "คำสั่งรับรางวัลเล่นครบเวลา (DailyAction data.play.ready) — ล็อก Spy 2026-12-01 เห็น Get/Claim/GroupClaim เท่านั้น · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" หรือ Spy ตอนกดรับ" },
 }
 

@@ -280,5 +280,56 @@ check("sea: เรือกลับถึงจุดจอดที่บั�
 check("sea: ขายทั้งถังและลัง", soldIds and table.find(soldIds, "F21") and table.find(soldIds, "F15"), soldIds and table.concat(soldIds, ","))
 check("sea: server ไม่ปฏิเสธ", #bad == 0, bad[1])
 
+-- ===== 6) เปิดสคริปต์หลังเข้าเกม (ยังไม่มี plotIndex) + เก็บปลาระดับ Rare ขึ้นไปใส่กระชัง =====
+local decor = Instance.new("Folder", plot) decor.Name = "Decor" decor:SetAttribute("OwnerUserId", lp.UserId)
+raft:SetAttribute("Marker_FishingHole", Vector3.new(16.8, 0.5, 0))
+hum.SeatPart = nil
+root().CFrame = CFrame.new(100, 5, 100)
+core.api.state = nil
+local keepLog, keepSold = {}, nil
+local function bucketState(list)
+    RS.Remotes.StateChanged.OnClientEvent:Fire({ money = 100, bucket = list, bucketCap = 7, load = {}, loadCap = 40,
+        cages = { { slots = 10, used = 0, ready = 0, readyBig = 0, fish = {} } } }) -- ไม่มี plotIndex เหมือนตอนเกมยังไม่ส่ง
+end
+local keepBucket = { { id = "K1", species = "Barramundi" } }
+for k = 2, 7 do keepBucket[k] = { id = "K" .. k, species = "Mackerel" } end
+__invokeHandlers.FishFlow = function(mode, ids)
+    if mode == "SellQuote" then
+        local items = {}
+        for _, f in ipairs(keepBucket) do items[#items + 1] = { id = f.id, species = f.species, price = 50, plain = 50, weightKg = 1, mutation = "Normal" } end
+        return { ok = true, key = "OK", data = { mults = {}, vehicleLeft = 0, sources = { { kind = "bucket", items = items } } } }
+    end
+    keepSold = ids
+    keepLog[#keepLog + 1] = "sell"
+    local left = {}
+    for _, f in ipairs(keepBucket) do if not table.find(ids, f.id) then left[#left + 1] = f end end
+    keepBucket = left
+    task.defer(function() bucketState(keepBucket) end)
+    return { ok = true, key = "SELLALL_DONE", args = { count = #ids, amount = 50 * #ids }, data = { money = 50 * #ids, sold = #ids, soldIds = ids, soldKinds = {} } }
+end
+__invokeHandlers.FishBucket = function(op)
+    if op ~= "Pour" then return { ok = false, key = "?" } end
+    if not near(root().Position, Vector3.new(516.8, 2.5, 0), 12) then return { ok = false, key = "BUCKET_NO_TARGET" } end
+    keepLog[#keepLog + 1] = "pour:" .. #keepBucket
+    local n = #keepBucket
+    keepBucket = {}
+    task.defer(function() bucketState({}) end)
+    return { ok = true, key = "BUCKET_POURED_CAGE", args = { cage = 1, count = n, left = 0 } }
+end
+bucketState(keepBucket)
+__run(1)
+core.config:set("systems.fishing.spot", "raft")
+core.config:set("systems.fishing.cageMinTier", 3)
+core.config:set("systems.fishing.autoSell", true)
+check("fishing(raft) start", core:startSystem("fishing"))
+__run(90) -- tween ไปแม่ค้า แล้วกลับแพ ~500 stud ที่ 28 stud/วิ × 2
+runAsync(function() core:stopSystem("fishing") end)
+local fst = tostring(core.modules:get("fishing").status)
+check("raft: ไม่มี plotIndex ก็หาแพเจอ (ไม่ค้าง 'ยังไม่รู้ plotIndex')", not fst:find("plotIndex", 1, true) and not tostring(select(2, core:stateOf("fishing"))):find("plotIndex", 1, true), fst)
+check("keep: ขายเฉพาะปลาระดับต่ำ (ไม่ขาย Barramundi/Rare)", keepSold and #keepSold == 6 and not table.find(keepSold, "K1"), keepSold and table.concat(keepSold, ",") or table.concat(keepLog, ","))
+local errs = {}
+for _, e in ipairs(core.stats.errors) do if e.id == "fishing" then errs[#errs + 1] = tostring(e.msg) end end
+check("keep: แล้วเทตัวที่เก็บลงกระชังที่แพ", keepLog[1] == "sell" and keepLog[2] == "pour:1", table.concat(keepLog, ",") .. " · " .. fst .. " · pos " .. tostring(root().Position) .. " · err: " .. table.concat(errs, " | "))
+
 runAsync(function() __genv.__TripleXHubUltimate() end)
 report("flows (rubber quit/rejoin · palm+hide · cage feed · raft · sea sell)")

@@ -103,6 +103,7 @@ function Inv.isProtected(item, rules)
     if item.kind == "crab" and rules.sellCrabs == false then return true, "ปิดการขายปู" end
     if item.kind == "crab" and item.stolen and rules.skipStolen ~= false then return true, "ของขโมย" end
     if rules.protectSpecies and item.species and rules.protectSpecies[item.species] then return true, "ชนิดที่ป้องกัน" end
+    if rules.keepTier and item.kind ~= "crab" and item.species and rules.keepTier(item.species) then return true, "ระดับปลาถึงเกณฑ์ (เก็บใส่กระชัง)" end
     if rules.protectMutations and item.mutation and rules.protectMutations[item.mutation] then return true, "mutation ที่ป้องกัน" end
     if U.isFiniteNumber(rules.protectMinWeight) and rules.protectMinWeight > 0 and U.isFiniteNumber(item.weight) and item.weight >= rules.protectMinWeight then
         return true, "น้ำหนักถึงเกณฑ์เก็บ"

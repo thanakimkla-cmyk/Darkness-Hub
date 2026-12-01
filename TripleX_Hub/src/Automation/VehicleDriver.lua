@@ -64,6 +64,8 @@ function V.mount(ctx, m, token)
     local vp = api.vehiclePos(m)
     if vp then
         local okM, why = ctx.path:moveTo(vp, token, { arrive = 7, timeout = 60 })
+        -- เดินไปไม่ถึง (ยานอยู่กลางน้ำ/อีกฝั่ง) → tween ไปที่ยาน
+        if not okM and not token.cancelled then okM, why = ctx.path:moveTo(vp + Vector3.new(0, 2, 0), token, { arrive = 7, timeout = 240, mode = "tween" }) end
         if not okM then return false, "ไปที่ยานไม่ได้: " .. tostring(why) end
     end
     local resp, why = api.invoke("VehicleMount", 8, seat, nil)

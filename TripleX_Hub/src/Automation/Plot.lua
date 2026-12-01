@@ -11,15 +11,40 @@ function P.plotName(idx)
     return ("Plot_%02d"):format(math.floor(idx))
 end
 
+-- แปลงของเรา: จาก StateChanged.plotIndex ถ้ามี · ไม่งั้นสแกน Plot_NN.Decor attr OwnerUserId == UserId ของเรา (Workspace dump)
+-- v4.5.2: เกมส่ง StateChanged เฉพาะตอนข้อมูลเปลี่ยน → เปิดสคริปต์หลังเข้าเกมจะยังไม่มี plotIndex (เดิมระบบตกปลายืนนิ่ง)
+function P.ownsPlot(m, userId)
+    if m:GetAttribute("OwnerUserId") == userId then return true end
+    for _, c in ipairs(m:GetChildren()) do
+        if c:GetAttribute("OwnerUserId") == userId then return true end
+    end
+    return false
+end
+
 function P.plotModel(api)
-    local st = api.state
-    local name = P.plotName(st and st.plotIndex)
-    if not name then return nil, "ยังไม่รู้ plotIndex (รอ StateChanged)" end
     local map = game:GetService("Workspace"):FindFirstChild("Map")
     local plots = map and map:FindFirstChild("Plots")
-    local m = plots and plots:FindFirstChild(name)
-    if not m then return nil, "ไม่พบ Workspace.Map.Plots." .. name end
-    return m
+    if not plots then return nil, "ไม่พบ Workspace.Map.Plots" end
+    local st = api.state
+    local name = P.plotName(st and st.plotIndex)
+    if name then
+        local m = plots:FindFirstChild(name)
+        if m then return m end
+    end
+    if P.cached and P.cached.Parent == plots then return P.cached end
+    local uid = api.lp and api.lp.UserId
+    for _, m in ipairs(plots:GetChildren()) do
+        if uid and P.ownsPlot(m, uid) then P.cached = m return m end
+    end
+    return nil, "หาแพของเราไม่เจอ (ไม่มี plotIndex และไม่มีแปลงที่ OwnerUserId ตรงกับเรา)"
+end
+
+-- เลขแปลงของเรา (สำหรับ remote ที่ต้องส่ง plotIndex เช่น FeedCage)
+function P.plotIndex(api)
+    local st = api.state
+    if st and tonumber(st.plotIndex) then return tonumber(st.plotIndex) end
+    local m = P.plotModel(api)
+    return m and tonumber(m.Name:match("Plot_(%d+)")) or nil
 end
 
 function P.raft(api)

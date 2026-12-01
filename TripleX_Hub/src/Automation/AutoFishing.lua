@@ -11,6 +11,7 @@ local Plot = req("Automation/Plot")
 local V = req("Automation/VehicleDriver")
 
 local Sell = req("Automation/AutoSell")
+local Tier = req("Automation/FishTier")
 
 local S = {
     id = "fishing", name = "Auto Fishing (ตกปลา + เทลัง + ขายครบวงจร)", category = "fish", order = 1,
@@ -19,7 +20,8 @@ local S = {
     --       "custom" = เรือไปพิกัด seaX/seaZ · "here" = ตกตรงที่ยืน
     defaults = { spot = "raft", seaX = -916, seaZ = -1101, boatLevel = 1, raftPower = 0.05, raftStand = 3.5, seaArrive = 20, minFuelMargin = 15,
         power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true,
-        autoSell = true, dockX = 0, dockZ = 0, dockSet = false, maxCrates = 3, raftTween = true },
+        autoSell = true, dockX = 0, dockZ = 0, dockSet = false, maxCrates = 3, raftTween = true,
+        cageMinTier = 0, cageCare = true, feedEvery = 185, buyFeed = true, feedBags = 1, sellGrown = true, minReady = 1 },
     status = "-",
 }
 
@@ -179,7 +181,15 @@ function S.goSea(ctx, token, cfg)
         if not ok then return false, "ไปท่าเรือไม่ถึง: " .. tostring(w) end
         S.status = "เรียกเรือ Lv" .. need
         local m, w2 = V.ensureVehicle(ctx, "Boat", token, { level = need })
-        if not m then return false, w2 end
+        if not m then
+            -- สำรอง: กด prompt เสกเรือที่เสาท่าเรือบนแพ (VehiclePost_PlayerBoat)
+            local pr = Plot.boatPostPrompt(api)
+            if pr then
+                api.usePrompt(pr, token)
+                U.waitUntil(function() m = api.myVehicle("Boat") return m ~= nil end, 10, 0.25, token)
+            end
+            if not m then return false, w2 end
+        end
         boat = m
     end
     local okD, msg = S.boatTo(ctx, token, boat, Vector3.new(spot.x, 1, spot.z), cfg, "ขับเรือไป" .. spot.name)
@@ -273,8 +283,10 @@ function S.sellRun(ctx, token, cfg, atSea)
         if not okD then return { ok = false, msg = "กลับท่าไม่ได้: " .. tostring(whyD) } end
         S.standUp(ctx, token)
         S.status = "ยกลังปลา (ยืนบนเรือ)"
-        local lifted, last = S.liftCrates(ctx, token, boat, cfg.maxCrates)
-        if lifted == 0 then return { ok = false, msg = "ยกลังไม่สำเร็จ: " .. tostring(last), wait = 3 } end
+        if (tonumber(boat:GetAttribute("CrateFish")) or 1) > 0 then
+            local lifted, last = S.liftCrates(ctx, token, boat, cfg.maxCrates)
+            if lifted == 0 then return { ok = false, msg = "ยกลังไม่สำเร็จ: " .. tostring(last), wait = 3 } end
+        end
     end
     S.status = "ไปขายที่แม่ค้าปลา"
     -- แม่ค้าอยู่ไกล/ข้ามน้ำ (เช่น ตกที่แพ) → tween ไปใกล้แม่ค้าก่อน แล้วให้ Auto Sell เดินเข้าไปกดขาย
@@ -313,14 +325,96 @@ function S.check(ctx)
     return true
 end
 
+-- ถัง: จาก StateChanged ถ้ามี · ไม่งั้นจาก attr ผู้เล่น BucketCount/BucketCap (Player dump) — เปิดสคริปต์หลังเข้าเกมยังไม่มี StateChanged
+function S.bucketInfo(api, st)
+    if st and st.bucket and (st.bucket.cap or 0) > 0 then return st.bucket end
+    local lp = api.lp
+    return { count = tonumber(lp and lp:GetAttribute("BucketCount")) or 0, cap = tonumber(lp and lp:GetAttribute("BucketCap")) or 0, items = {} }
+end
+
+function S.nearRaft(api, r)
+    local raft = Plot.raft(api)
+    local me = api.pos()
+    if not (raft and me) then return false end
+    local ok, cf = pcall(raft.GetPivot, raft)
+    return ok and U.flatDist(me, cf.Position) <= (r or 150)
+end
+
+-- ดูแลกระชัง (ใช้ขั้นตอนของระบบ "ดูแลกระชังครบวงจร") · คืน result หรือ nil ถ้าไม่มีอะไรต้องทำ
+function S.cageCare(ctx, token, cfg, st)
+    local Cage = req("Automation/CageLoop")
+    local step, i = Cage.nextStep(st.cages, { count = 0, cap = 0 }, {
+        fill = false, feed = true, feedEvery = cfg.feedEvery, sellGrown = cfg.sellGrown, minReady = cfg.minReady,
+    }, Cage.lastFed, U.now())
+    local feedCfg = { feedReach = 7, buyFeed = cfg.buyFeed, feedBags = cfg.feedBags, feedEvery = cfg.feedEvery }
+    if step == "feed" then
+        Equip.unequip(ctx.api)
+        local r = Cage.feedCage(ctx, token, i, feedCfg)
+        r.msg = "กระชัง · " .. tostring(r.msg)
+        return r
+    end
+    if step == "sell" then
+        Equip.unequip(ctx.api)
+        local r = Cage.sellGrown(ctx, token)
+        r.msg = "ขายปลาโตในกระชัง · " .. tostring(r.msg)
+        return r
+    end
+    return nil
+end
+
+-- ปลาระดับที่เลือกอยู่ในถัง: ขายตัวอื่น (Auto Sell ข้ามตัวที่เก็บ) → ไปแพ → เทลงกระชัง
+function S.keepRun(ctx, token, cfg, atSea, boat)
+    local api = ctx.api
+    -- ขายก่อนถ้ามีตัวที่ขายได้ (ถังมีแต่ตัวที่เก็บ = ข้ามไปเทเลย)
+    local st = ctx.inv:scan()
+    local sellable = 0
+    for _, it in ipairs(st and st.bucket and st.bucket.items or {}) do
+        if not Tier.keep(it.species, cfg.cageMinTier) then sellable += 1 end
+    end
+    local crateFish = boat and tonumber(boat:GetAttribute("CrateFish")) or 0
+    if cfg.autoSell and (sellable > 0 or crateFish > 0) then
+        local r = S.sellRun(ctx, token, cfg, atSea and crateFish > 0 and cfg.dockSet)
+        if not r.ok then return r end
+    end
+    S.status = "นำปลาระดับที่เลือกไปเทลงกระชังที่แพ"
+    local okR, whyR = S.goRaft(ctx, token, cfg)
+    if not okR then return { ok = false, msg = "ไปแพไม่ได้: " .. tostring(whyR), wait = 3 } end
+    Equip.unequip(api)
+    task.wait(0.3)
+    local r, w = api.invoke("FishBucket", 8, "Pour")
+    if r and r.ok and r.key == "BUCKET_POURED_CAGE" then
+        return { ok = true, msg = ("เทปลาระดับที่เลือก %s ตัวลงกระชัง %s"):format(tostring(r.args and r.args.count), tostring(r.args and r.args.cage)), gained = { caged_fish = tonumber(r.args and r.args.count) or 0 }, wait = 0.5 }
+    end
+    -- กระชังเต็ม/เทไม่ได้ → ปิดการเก็บชั่วคราว 10 นาที ให้ขายได้ตามปกติ (ไม่งั้นถังเต็มค้าง)
+    Sell.keepOff = true
+    S.keepOffUntil = U.now() + 600
+    return { ok = false, msg = "เทลงกระชังไม่ได้ (" .. tostring(r and r.key or w) .. ") · ขายปลาทุกระดับไปก่อน 10 นาที", wait = 1 }
+end
+
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
     local api = ctx.api
-    local st = ctx.inv.snap
-    local bucket = st and st.bucket or {}
+    -- สแกนสดทุกรอบ (ctx.inv.snap อัปเดตตาม ticker 2 วิ → อาจเป็นถังเก่าก่อนขาย/เท)
+    local st = ctx.inv:scan()
+    local bucket = S.bucketInfo(api, st)
     local bucketFull = (bucket.cap or 0) > 0 and (bucket.count or 0) >= bucket.cap
     local atSea = S.seaSpot(cfg) ~= nil
     local boat = atSea and api.myVehicle("Boat") or nil
+    local minTier = tonumber(cfg.cageMinTier) or 0
+    Sell.keepMinTier = minTier
+    if U.now() >= (S.keepOffUntil or 0) then Sell.keepOff = nil end
+    local hasKeep = minTier > 0 and Tier.anyKeep(bucket.items, minTier)
+
+    -- กระชัง: ให้อาหาร / ขายปลาที่โตเต็มที่ (ทำเมื่ออยู่แพ หรืออยู่ใกล้แพ)
+    if cfg.cageCare and minTier > 0 and st and st.cages and S.nearRaft(api, 150) then
+        local r = S.cageCare(ctx, token, cfg, st)
+        if r then return r end
+    end
+
+    -- ถังเต็มและมีปลาระดับที่เลือก → ขายตัวอื่นก่อน (ไม่ขายตัวที่เก็บ) → กลับแพ → เทลงกระชัง
+    if bucketFull and hasKeep then
+        return S.keepRun(ctx, token, cfg, atSea, boat)
+    end
     -- ถังเต็ม → เทลงลังเรือ (ทะเล) / กระชัง (แพ ถ้าไม่ขายเอง)
     if bucketFull and cfg.pourWhenFull and (atSea or not cfg.autoSell) then
         local crateFull = boat and (tonumber(boat:GetAttribute("CrateFish")) or 0) >= (tonumber(boat:GetAttribute("CrateCap")) or 1e9)

@@ -196,7 +196,7 @@ end }
 local CFMT = { __type = "CFrame" }
 local function cf(x, y, z, look)
     local p = v3(x, y, z)
-    return setmetatable({ Position = p, X = p.X, Y = p.Y, Z = p.Z, LookVector = look or v3(0, 0, -1), p = p }, CFMT)
+    return setmetatable({ Position = p, X = p.X, Y = p.Y, Z = p.Z, LookVector = look or v3(0, 0, -1), RightVector = v3(1, 0, 0), UpVector = v3(0, 1, 0), p = p }, CFMT)
 end
 CFMT.__mul = function(a, b)
     if getmetatable(b) == V3 then return a.Position + b end
