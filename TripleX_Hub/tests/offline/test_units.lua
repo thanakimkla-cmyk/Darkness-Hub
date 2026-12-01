@@ -286,10 +286,29 @@ do
     check("cage: เต็ม+ถังว่าง+เพิ่งให้อาหาร → ว่าง", CageLoop.nextStep(full, { count = 0, cap = 8 }, cfg, { [1] = 999 }, 1000) == nil)
     check("cage: fillTo จำกัดการเติม", CageLoop.nextStep({ { slots = 10, used = 5, ready = 0 } }, { count = 0, cap = 8 }, { fill = true, fillTo = 5, feed = false }, {}, 0) == nil)
 
-    local SellLoop = treq("Automation/SellLoop")
-    check("sellLoop: ลังเต็ม → ขาย", SellLoop.shouldSell(8, 8, 0) and not SellLoop.shouldSell(7, 8, 0))
-    check("sellLoop: เกณฑ์กำหนดเอง", SellLoop.shouldSell(5, 8, 5) and not SellLoop.shouldSell(4, 8, 5))
-    check("sellLoop: ไม่มีข้อมูลลัง → ไม่ขาย", not SellLoop.shouldSell(nil, nil, 0))
+    local Fish = treq("Automation/AutoFishing")
+    check("fish sell: ทะเล ลังเต็ม+ถังเต็ม → ขาย", Fish.shouldSell(7, 7, 8, 8, true))
+    check("fish sell: ทะเล ลังเต็มแต่ถังยังไม่เต็ม → ตกต่อ", not Fish.shouldSell(5, 7, 8, 8, true))
+    check("fish sell: ทะเล ถังเต็มแต่ลังยังไม่เต็ม → เทลัง", not Fish.shouldSell(7, 7, 3, 8, true))
+    check("fish sell: แพ ถังเต็ม → ขาย", Fish.shouldSell(7, 7, nil, nil, false) and not Fish.shouldSell(6, 7, nil, nil, false))
+    check("fish sell: ไม่มีข้อมูลถัง → ไม่ขาย", not Fish.shouldSell(nil, nil, nil, nil, true))
+    local deep = Fish.seaSpot({ spot = "DeepSea" })
+    check("fish spot DeepSea ต้องเรือ Lv2 · อยู่นอกวง r=3200 ของ Config.Zones", deep and deep.level == 2 and math.sqrt((deep.x - 220) ^ 2 + (deep.z - 1700) ^ 2) > 3200)
+    local far = Fish.seaSpot({ spot = "FarDeep" })
+    check("fish spot FarDeep ต้องเรือ Lv3 · อยู่นอกวง r=3450", far and far.level == 3 and math.sqrt((far.x - 220) ^ 2 + (far.z - 1700) ^ 2) > 3450)
+    local open = Fish.seaSpot({ spot = "OpenSea" })
+    check("fish spot OpenSea ไม่ถึงทะเลลึก (ในวง r=3200)", open and math.sqrt((open.x - 220) ^ 2 + (open.z - 1700) ^ 2) < 3200)
+    check("fish spot เก่า sea → OpenSea", Fish.seaSpot({ spot = "sea" }).id == "OpenSea")
+    check("fish spot raft/here ไม่ใช้เรือ", Fish.seaSpot({ spot = "raft" }) == nil and Fish.seaSpot({ spot = "here" }) == nil)
+    local cu = Fish.seaSpot({ spot = "custom", seaX = 10, seaZ = 20 })
+    check("fish spot custom", cu.x == 10 and cu.z == 20)
+
+    local RT = treq("Automation/AutoRubberTapping")
+    local g1, g0, gm = RT.tapGap({}, 1), RT.tapGap({}, 0), RT.tapGap({}, 0.25)
+    check("tapGap ช่วง 1–10", g1 == 1 and g0 == 10 and gm > 1 and gm < 10, ("%s %s %s"):format(g1, g0, gm))
+    local over8, under3 = 0, 0
+    for k = 1, 999 do local g = RT.tapGap({}, k / 1000) if g > 8 then over8 += 1 elseif g < 3 then under3 += 1 end end
+    check("tapGap ค่าสูงออกน้อยกว่าค่าต่ำ", over8 < under3 and over8 > 0, over8 .. " vs " .. under3)
 
     local Raft = treq("Automation/RaftUpgrade")
     check("raft: เงินพอ → อัป", (Raft.canUpgrade({ money = 5000, nextCost = 3000, raftLevel = 1, maxOpenLevel = 5 }, { reserve = 0, maxLevel = 5 })))
@@ -326,6 +345,9 @@ do
     check("fuelNeedPct ไม่มีข้อมูล → 0", V2.fuelNeedPct(100, 0, 8) == 0)
     check("pushSpeed ชะลอใกล้เป้า", V2.pushSpeed(45, 1000, 10) == 45 and V2.pushSpeed(45, 20, 10) < 45 and V2.pushSpeed(45, 0, 10) >= 8)
     check("tankMinutes ค่าเริ่ม Motorbike", V2.tankMinutes("Motorbike") == 8)
+
+    check("yawError หันซ้าย (+Y) = บวก", math.abs(V2.yawError(Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0)) - math.pi / 2) < 1e-9)
+    check("yawError หันขวา = ลบ · ตรงทาง = 0", V2.yawError(Vector3.new(0, 0, -1), Vector3.new(1, 0, 0)) < 0 and math.abs(V2.yawError(Vector3.new(0, 0, -1), Vector3.new(0, 0, -1))) < 1e-9)
 
     local SB = treq("Managers/SpeedBoost")
     local b = SB.boosted(Vector3.new(0, -3, 0), Vector3.new(1, 0, 0), 60, 1)

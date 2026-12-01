@@ -213,7 +213,7 @@ function P:_tweenTo(goal, token, timeout)
     return true
 end
 
--- ไปที่ goal (Vector3) · opts = { timeout, arrive }
+-- ไปที่ goal (Vector3) · opts = { timeout, arrive, flat, mode }
 function P:moveTo(goal, token, opts)
     opts = opts or {}
     local api = self.api
@@ -233,10 +233,11 @@ function P:moveTo(goal, token, opts)
     self._flat = flat
     local ok, why
     local t = opts.timeout or 60
-    if self.mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
-    elseif self.mode == "pathtween" then ok, why = self:_pathTweenTo(goal, token, t)
-    elseif self.mode == "blink" then ok, why = self:_blinkTo(goal, token, t)
-    elseif self.mode == "teleport" then ok, why = self:_teleportTo(goal)
+    local mode = opts.mode or self.mode -- opts.mode: บังคับโหมดเฉพาะครั้งนี้ (เช่น ข้ามน้ำไปแพ)
+    if mode == "tween" then ok, why = self:_tweenTo(goal, token, t)
+    elseif mode == "pathtween" then ok, why = self:_pathTweenTo(goal, token, t)
+    elseif mode == "blink" then ok, why = self:_blinkTo(goal, token, t)
+    elseif mode == "teleport" then ok, why = self:_teleportTo(goal)
     else ok, why = self:_walkTo(goal, token, t) end
     -- ยืนยันจากตำแหน่งจริงหลังเคลื่อนที่ทุกโหมด
     if ok then

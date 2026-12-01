@@ -34,6 +34,9 @@ local JC = { JOB_ID = "Rubber", MINUTES = 15, MIN_TAPS_PER_MINUTE = 2,
 __module(CfgF, "RubberJob", JC)
 __module(CfgF, "Orchard", { TAG = "HarvestTree", Types = { Rubber = { cup = { part = "LatexCup", center = Vector3.new(0, 0.5, 0) } } } })
 
+-- ReelSim stub (ระบบตกปลาตรวจว่าโหลดได้ · ทดสอบนี้ไม่ได้สู้ปลา)
+__module(Shared, "ReelSim", { STEP = 1 / 30, ACCEL = 1, DAMPING = 1, TOLERANCE = 1, MAX_TOGGLES = 99,
+    new = function() return {} end, step = function() end, replay = function() return true end, maxSteps = function() return 10 end })
 __makeCharacter(Vector3.new(0, 5, 0))
 local function root() return lp.Character.HumanoidRootPart end
 local function part(name, pos, parent) local p = Instance.new("Part") p.Name = name p.Position = pos p.CFrame = CFrame.new(pos.X, pos.Y, pos.Z) p.Parent = parent return p end
@@ -163,10 +166,13 @@ log = {}
 check("palm start", core:startSystem("palm"))
 __run(15)
 check("palm: ตัด → เก็บ ตามลำดับ", log[1] == "cut" and log[2] == "pick", table.concat(log, ","))
-check("palm: ไปซ่อนใต้แมพตอนมีดาว", math.abs(root().Position.Y + 45) < 1 and root().Anchored == true, ("Y=%.1f anchored=%s · %s"):format(root().Position.Y, tostring(root().Anchored), tostring(core.modules:get("palm").status)))
+check("palm: ไปซ่อนใต้แมพตอนมีดาว · ไม่ Anchored (ตำแหน่งต้องส่งถึง server)", math.abs(root().Position.Y + 45) < 1 and root().Anchored ~= true, ("Y=%.1f anchored=%s · %s"):format(root().Position.Y, tostring(root().Anchored), tostring(core.modules:get("palm").status)))
+root().CFrame = CFrame.new(root().Position.X, root().Position.Y - 20, root().Position.Z) -- จำลองแรงโน้มถ่วงดึงลง
+__run(1)
+check("palm: ค้างตำแหน่งซ่อนไว้ทุกเฟรม", math.abs(root().Position.Y + 45) < 1, root().Position.Y)
 lp:SetAttribute("WantedStars", 0)
 __run(3)
-check("palm: ดาวหาย → ปล่อยตัวละคร", root().Anchored ~= true)
+check("palm: ดาวหาย → ปล่อยตัวละคร", lp.Character.Humanoid.PlatformStand ~= true)
 runAsync(function() core:stopSystem("palm") end)
 check("palm: ไม่มี error", (errorsOf("palm")) == 0, select(2, errorsOf("palm")))
 check("palm: server ไม่ปฏิเสธ", #bad == 0, bad[1])
@@ -195,5 +201,84 @@ __run(25)
 runAsync(function() core:stopSystem("raft_upgrade") end)
 check("raft: เงินพอ → UpgradeRaft", upgrades >= 1, upgrades)
 
+-- ===== 5) ตกปลาทะเล: ลังเรือเต็ม + ถังเต็ม → ขับกลับจุดจอด → ลุกยืนบนเรือ → ยกลัง → ขายที่แม่ค้า =====
+local Veh = WS:FindFirstChild("Vehicles") or Instance.new("Folder", WS) Veh.Name = "Vehicles"
+local boat = Instance.new("Model") boat.Name = "Boat_" .. lp.UserId
+boat:SetAttribute("OwnerUserId", lp.UserId) boat:SetAttribute("BoatLevel", 1) boat:SetAttribute("CrateFish", 8) boat:SetAttribute("CrateCap", 8)
+boat:SetAttribute("Fuel", 100) boat:SetAttribute("FuelCapacity", 100)
+local broot = part("Root", Vector3.new(0, 1, -500), boat) boat.PrimaryPart = broot
+local seat = Instance.new("VehicleSeat") seat.Name = "DriverSeat" seat.Position = Vector3.new(0, 2, -500) seat.CFrame = CFrame.new(0, 2, -500) seat.Parent = boat
+local crateM = Instance.new("Model", boat) crateM.Name = "BoatCrate" crateM:SetAttribute("CrateIndex", 1)
+local fc = part("FC_Crate", Vector3.new(0, 2, -497), crateM) crateM.PrimaryPart = fc
+boat.Parent = Veh
+local NPCs = WS:FindFirstChild("RoleNPCs") or Instance.new("Folder", WS) NPCs.Name = "RoleNPCs"
+local buyer = Instance.new("Model", NPCs) buyer.Name = "NPC_fish_buyer"
+local bh = part("HumanoidRootPart", Vector3.new(0, 5, -25), buyer)
+local sp = Instance.new("ProximityPrompt") sp.Name = "ShopPrompt" sp.MaxActivationDistance = 9 sp.Parent = bh
+local hum = lp.Character:FindFirstChildOfClass("Humanoid")
+local seaLog, firedSeen = {}, 0
+-- ฟิสิกส์จำลอง: เรือเคลื่อนตามความเร็วที่สคริปต์ตั้ง · คนนั่งเคลื่อนตามที่นั่ง · VehicleControl("Exit") = ลุก
+__heartbeat:Connect(function(dt)
+    local v = broot.AssemblyLinearVelocity
+    local w = broot.AssemblyAngularVelocity
+    local look = broot.CFrame.LookVector
+    if typeof(w) == "Vector3" and w.Y ~= 0 then
+        local a = w.Y * dt -- หมุนรอบ +Y: look' = (x cos a + z sin a, 0, -x sin a + z cos a)
+        look = Vector3.new(look.X * math.cos(a) + look.Z * math.sin(a), 0, -look.X * math.sin(a) + look.Z * math.cos(a))
+    end
+    if typeof(v) == "Vector3" and (v.Magnitude > 0 or (typeof(w) == "Vector3" and w.Y ~= 0)) then
+        for _, p in ipairs({ broot, seat, fc }) do
+            local np = p.Position + Vector3.new(v.X, 0, v.Z) * dt
+            p.CFrame = CFrame.lookAt(np, np + look)
+        end
+    end
+    for k = firedSeen + 1, #(__fired or {}) do
+        local f = __fired[k]
+        if f.name == "VehicleControl" and f.args[1] == "Exit" then hum.SeatPart = nil seaLog[#seaLog + 1] = "exit" end
+    end
+    firedSeen = #(__fired or {})
+    if hum.SeatPart == seat then root().CFrame = CFrame.new(seat.Position.X, seat.Position.Y + 2, seat.Position.Z) end
+end)
+local soldIds
+__invokeHandlers.VehicleMount = function(s) if s == seat then hum.SeatPart = seat seaLog[#seaLog + 1] = "mount" return { ok = true } end return { ok = false, key = "NO" } end
+__invokeHandlers.BoatCrate = function(op, i)
+    if op ~= "Lift" then return { ok = false, key = "?" } end
+    if hum.SeatPart ~= nil then bad[#bad + 1] = "ยกลังตอนยังนั่งคนขับ" return { ok = false, key = "SEATED" } end
+    if not near(root().Position, fc.Position, 6) then return { ok = false, key = "TOO_FAR" } end
+    if (broot.Position - Vector3.new(0, 1, -60)).Magnitude > 15 then bad[#bad + 1] = "ยกลังไม่ใช่ที่จุดจอด" end
+    if i ~= 1 then return { ok = false, key = "NO_CRATE" } end
+    seaLog[#seaLog + 1] = "lift"
+    boat:SetAttribute("CrateFish", 0)
+    return { ok = true, key = "OK" }
+end
+__invokeHandlers.FishFlow = function(mode, ids)
+    if mode == "SellQuote" then
+        return { ok = true, key = "OK", data = { mults = {}, vehicleLeft = 0, sources = {
+            { kind = "bucket", items = { { id = "F21", species = "Kawakawa", price = 152, plain = 152, weightKg = 3.17, mutation = "Normal" } } },
+            { boat = true, kind = "crate", items = { { id = "F15", species = "Trevally", price = 77, plain = 77, weightKg = 0.84, mutation = "Normal" } } } } } }
+    end
+    soldIds = ids
+    seaLog[#seaLog + 1] = "sell"
+    return { ok = true, key = "SELLALL_DONE", args = { count = #ids, amount = 229 }, data = { money = 229, sold = #ids, soldIds = ids, soldKinds = {} } }
+end
+root().CFrame = CFrame.new(0, 3, -500)
+local fullBucket = {} for k = 1, 7 do fullBucket[k] = { id = "B" .. k, species = "Kawakawa" } end
+RS.Remotes.StateChanged.OnClientEvent:Fire({ plotIndex = 1, money = 100, bucket = fullBucket, bucketCap = 7, cages = {}, load = {}, loadCap = 40 })
+__run(1)
+core.config:set("systems.fishing.spot", "OpenSea")
+core.config:set("systems.fishing.autoSell", true)
+core.config:set("systems.fishing.dockSet", true)
+core.config:set("systems.fishing.dockX", 0)
+core.config:set("systems.fishing.dockZ", -60)
+core.config:set("systems.sell.talkToBuyer", true)
+check("fishing start", core:startSystem("fishing"))
+__run(40)
+runAsync(function() core:stopSystem("fishing") end)
+check("sea: ขึ้นเรือ → ลุก → ยกลัง → ขาย ตามลำดับ", table.concat(seaLog, ","):find("mount,exit,lift", 1, true) ~= nil and seaLog[#seaLog] == "sell",
+    table.concat(seaLog, ",") .. " · " .. tostring(core.modules:get("fishing").status))
+check("sea: เรือกลับถึงจุดจอดที่บันทึก", (broot.Position - Vector3.new(0, 1, -60)).Magnitude < 15, tostring(broot.Position))
+check("sea: ขายทั้งถังและลัง", soldIds and table.find(soldIds, "F21") and table.find(soldIds, "F15"), soldIds and table.concat(soldIds, ","))
+check("sea: server ไม่ปฏิเสธ", #bad == 0, bad[1])
+
 runAsync(function() __genv.__TripleXHubUltimate() end)
-report("flows (rubber quit/rejoin · palm+hide · cage feed · raft)")
+report("flows (rubber quit/rejoin · palm+hide · cage feed · raft · sea sell)")

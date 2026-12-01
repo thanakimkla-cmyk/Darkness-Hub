@@ -4,8 +4,21 @@
 MASTER PROMPT V3: ทำ TripleX Hub ใหม่จากข้อมูลสำรวจเกม · ใช้ UI จากสคริปต์ที่แนบ (แยกเฉพาะ UI, ห้ามแก้ไฟล์เดิม) · แดชบอร์ด+รูปเกม+ข้อมูลผู้เล่น+ตัวละคร 3D · Auto Farm 15 ระบบ · Smart Automation · AutoFarmCore · Recovery/Watchdog/Session/Statistics/Notification/Preset · รองรับ iPhone · รายงานครบ · ข้อมูลส่วนที่เหลือผู้ใช้จะส่งตามมา (อัปโหลดได้ครั้งละ 16 ไฟล์)
 
 ## สถานะ
-- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 119/119, boot+integration 60/60, orchard 17/17, flows 24/24, UI regression 30/30)
+- เสร็จ: Phase 1–10 ตามข้อมูลรอบแรก · build เดียว `dist/TripleX_Hub_Ultimate.lua` · ทุกการตรวจผ่าน (`./tools/run_tests.sh` exit 0: unit 131/131, boot+integration 60/60, orchard 17/17, flows 30/30, UI regression 30/30)
 - **ยังไม่ได้รันในเกมจริง** — ขั้นถัดไปที่ตรวจได้: โหลดใน Delta → แท็บตรวจระบบ → "รัน Self Test" + "ตรวจ Remote ทั้งหมด" แล้วส่งผลกลับ
+
+## v4.5.1 (2026-12-01) — ผลทดสอบในเกมจากผู้ใช้ (spy_1201_101803 / 102156 + รูป 6 รูป)
+| ปัญหาที่ผู้ใช้เจอ | สาเหตุ | แก้ |
+|---|---|---|
+| อยู่นอกแพ (กลางน้ำ) เปิดตกปลาแล้วไม่ไปแพ | เดินด้วย pathfinding ข้ามน้ำไม่ได้ | ไกล > 60 / นั่งยาน / เดินไม่ถึง → moveTo(mode="tween") (PathfindingManager รับ opts.mode) |
+| ถังเต็มกลางทะเล เทลังไม่สำเร็จ | ถือเบ็ดอยู่ + ยืนห่างลัง (เกมเทผ่าน BucketPourPrompt ข้างลัง) · ยังไม่รู้ key ที่ server ตอบ | เก็บเบ็ด → เดินไปข้าง BoatCrate(FC_Crate) → Pour → พลาดขยับชิดลังลองอีกครั้ง · แสดง key ในสถานะ |
+| ลัง+ถังเต็มต้องกลับไปขายที่แพแม่ค้า | — | ขายในระบบตกปลาเลย: ขับกลับจุดจอดที่บันทึก → VehicleControl("Exit") ลุกยืนบนเรือ → BoatCrate Lift → Auto Sell |
+| หนีตำรวจแล้วโดนดึงกลับ/จับ | ตัวละคร Anchored ฝั่ง client = ตำแหน่งไม่ส่งไป server | ขยับ CFrame ทีละเฟรมแบบไม่ Anchored + ค้างตำแหน่งทุก Heartbeat · โหมด sea = ข้างแพเรา (Plot.seaward 45) |
+| บินไปทะเลไกลเกิน | ใช้จุดทะเลเปิด (-916,-1101) | ลอยข้างแพของเรา (ไม่มีแพ → ค่อยใช้ทะเลเปิด) |
+| มินิเกมดิ้นหลุดไม่ทำงาน | ไม่รู้ความหมายเลขใน CuffTugPress / หน้าตา GUI | เพิ่มพรีเซ็ต dump "cuff" · รอไฟล์ |
+| ขี่เรือแล้วกล้องหมุนเอง | drivePush ตั้ง root.CFrame = lookAt ทุกเฟรม | เลี้ยวด้วย AssemblyAngularVelocity ตามมุมที่ต่าง (V.yawError) |
+| กรีดยางเสร็จให้รอสุ่ม 1–10 วิ | — | S.tapGap: สุ่มแบบความน่าจะเป็นลดลงไปทาง 10 วิ |
+| รวมระบบตกปลา | sell_loop/feed/cage ซ้ำ | ลบ SellLoop (รวมเข้า Auto Fishing) · feed/cage ไม่ลงทะเบียน (CageLoop ทำแทน) |
 
 ## v4.5 (2026-12-01) — คำขอชุดใหญ่ 12 ข้อ (spy_1201_085627 + Spy 09:22 + รูป 9 รูป)
 | ข้อ | ทำแล้ว | ไฟล์ | ยืนยันด้วย |

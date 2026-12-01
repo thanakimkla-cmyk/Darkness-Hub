@@ -8,19 +8,19 @@ local SA = {}
 
 -- ทรัพยากร → ระบบที่ทำให้ได้ทรัพยากรนั้น (เรียงจากตรงที่สุด)
 SA.PRODUCERS = {
-    money = { "sell", "cage", "crab", "fishing", "latex", "harvest" },
+    money = { "sell", "cage_loop", "crab", "fishing", "latex", "harvest" },
     bucket = { "fishing" },
     latexReady = { "latex" },
     trapCatch = { "crab" },
     fruitDropped = { "harvest", "durian" },
-    cageReady = { "cage", "feed" },
+    cageReady = { "cage_loop" },
     boatFuel = { "refuel" },
     bikeFuel = { "refuel" },
 }
 
 SA.DEFAULTS = {
     enabled = false, maxActive = 2, lowFuelPct = 25, sellAtItems = 6,
-    allow = { fishing = true, crab = true, latex = true, harvest = true, sell = true, cage = true, feed = true, refuel = true, durian = true, planting = false, resources = true },
+    allow = { fishing = true, crab = true, latex = true, harvest = true, sell = true, cage_loop = true, refuel = true, durian = true, planting = false, resources = true },
 }
 
 -- บริสุทธิ์: have = ResourceManager.have · targets · avail[id]=true เมื่อระบบเปิดให้ Smart ใช้และพร้อม
@@ -46,11 +46,10 @@ function SA.plan(have, targets, cfg, avail)
     local stock = (have.bucket or 0) + (have.load or 0) + (have.cageReady or 0)
     if stock >= (cfg.sellAtItems or 6) then want("sell", 60, ("ของรอขาย %d ชิ้น"):format(stock)) end
     if (have.trapsReady or 0) > 0 then want("crab", 70, ("ลอบมีของ %d ลูก"):format(have.trapsReady)) end
-    if (have.cageReady or 0) > 0 then want("cage", 55, ("กระชังพร้อมขาย %d"):format(have.cageReady)) end
+    if (have.cageReady or 0) > 0 then want("cage_loop", 55, ("กระชังพร้อมขาย %d"):format(have.cageReady)) end
     if (have.latexReady or 0) > 0 then want("latex", 50, ("ถ้วยยางพร้อม %d"):format(have.latexReady)) end
     if (have.fruitDropped or 0) > 0 then want("harvest", 45, ("ผลไม้หล่น %d"):format(have.fruitDropped)) end
     want("fishing", 40, "งานหลักเมื่อว่าง")
-    want("feed", 30, "ตรวจรอบให้อาหาร")
     want("planting", 25, "ดูแลแปลงผัก")
     want("durian", 20, "ติดตามทุเรียน")
     want("resources", 10, "อัปเดตทรัพยากร")

@@ -48,7 +48,7 @@ D.REMOTES = {
     -- ยานพาหนะ
     CallVehicle    = { path = "VehicleRemotes.CallVehicle", kind = "RF", verified = "spy", sig = "(\"Motorbike\", nil) | (\"Boat\", {level=n}) -> true, \"BIKE_CALLED\"" },
     VehicleMount   = { path = "Remotes.VehicleMount", kind = "RF", verified = "spy", sig = "(VehicleSeat, nil) -> {ok}" },
-    VehicleControl = { path = "Remotes.VehicleControl", kind = "RE", verified = "spy", sig = "(\"Throttle\", n) | (\"Brake\", bool) | (\"Ground\", \"wood\"/\"water\")  · ไม่มีคีย์เลี้ยว" },
+    VehicleControl = { path = "Remotes.VehicleControl", kind = "RE", verified = "spy", sig = "(\"Throttle\", n) | (\"Brake\", bool) | (\"Ground\", \"wood\"/\"water\") | (\"Exit\") ลงจากที่นั่ง (Spy 10:21)  · ไม่มีคีย์เลี้ยว" },
     VehicleUnstuck = { path = "Remotes.VehicleUnstuck", kind = "RF", verified = "catalog" },
     -- ข้อมูล (server → client)
     StateChanged   = { path = "Remotes.StateChanged", kind = "RE", verified = "spy", sig = "<- ({money,bucket,bucketCap,cages,load,loadCap,raftLevel,plotIndex,...})" },
@@ -158,6 +158,7 @@ D.MISSING = {
     FuelFlow        = { value = UNSET, need = "ลำดับเติมน้ำมันจริง: ล็อก Spy 2026-12-01 ไม่มี remote เติมน้ำมัน (เห็นแค่ Notify FUEL_HOSE_HINT / FUEL_BOTTLE_GIFT_GOT / FUEL_BOTTLE_GIFT_GAVE) → ใช้พรีเซ็ต \"เติมน้ำมัน\" ในแท็บ Dump & Spy · ระบบ Auto Refuel ปัจจุบันยังใช้ลำดับที่อนุมาน (ยังไม่ยืนยัน)" },
     RubberCanPour   = { value = UNSET, need = "ขั้นเทกระป๋องยางที่เต็ม (Cups = capacity) ลงตะกร้า/ขาย · โค้ดอยู่ใน Orchard.Prompts/BasketRig ที่ยังไม่อยู่ใน dump → พรีเซ็ต \"กรีดยาง (มินิเกม/เทกระป๋อง)\"" },
     SackAcquire     = { value = UNSET, need = "วิธีได้กระสอบทุเรียน (Tool Sack / attr SackAuto) · ไม่อยู่ใน dump → พรีเซ็ต \"กระสอบทุเรียน\"" },
+    CuffTugFlow     = { value = UNSET, need = "มินิเกมดิ้นหลุด: CuffTugPress(n) ส่งจาก PlayerScripts.CuffPull (Spy 1.59/-1/5.34) · ต้องถอดโค้ด CuffPull + Shared.CuffTug (พรีเซ็ต dump \"cuff\") ก่อนระบบจะกดถูกจังหวะได้แน่นอน" },
     DailyPlayClaim  = { value = UNSET, need = "คำสั่งรับรางวัลเล่นครบเวลา (DailyAction data.play.ready) — ล็อก Spy 2026-12-01 เห็น Get/Claim/GroupClaim เท่านั้น · ใช้พรีเซ็ต \"รางวัลเล่นครบเวลา\" หรือ Spy ตอนกดรับ" },
 }
 

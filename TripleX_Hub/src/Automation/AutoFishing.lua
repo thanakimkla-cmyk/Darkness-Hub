@@ -10,14 +10,48 @@ local Equip = req("Automation/Equip")
 local Plot = req("Automation/Plot")
 local V = req("Automation/VehicleDriver")
 
+local Sell = req("Automation/AutoSell")
+
 local S = {
-    id = "fishing", name = "Auto Fishing (ตกปลา)", category = "fish", order = 1,
-    locks = { "character", "rod" }, interval = 0.6, cycleTimeout = 120, supportsPause = true,
-    -- spot: "raft" = รูตกปลาบนแพเรา (zone RaftHole) · "sea" = ขับเรือไปทะเลเปิด (zone OpenSea) · "here" = ตกตรงที่ยืน
+    id = "fishing", name = "Auto Fishing (ตกปลา + เทลัง + ขายครบวงจร)", category = "fish", order = 1,
+    locks = { "character", "rod" }, interval = 0.6, cycleTimeout = 600, supportsPause = true,
+    -- spot: "raft" = รูตกปลาบนแพเรา · โซนทะเล (ขับเรือไป) ตาม Config.Zones/ZoneMap: OpenSea, DeepSea(เรือ Lv2), FarDeep(เรือ Lv3), RockIsland, Mangrove, Illegal
+    --       "custom" = เรือไปพิกัด seaX/seaZ · "here" = ตกตรงที่ยืน
     defaults = { spot = "raft", seaX = -916, seaZ = -1101, boatLevel = 1, raftPower = 0.05, raftStand = 3.5, seaArrive = 20, minFuelMargin = 15,
-        power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true },
+        power = 0.65, biteTimeout = 25, pourWhenFull = true, aimYaw = 0, fightPace = 1, minDwell = 3, cancelOnTimeout = true,
+        autoSell = true, dockX = 0, dockZ = 0, dockSet = false, maxCrates = 3, raftTween = true },
     status = "-",
 }
+
+-- จุดกลางโซน (Config.ZoneMap.LABELS) + เลเวลเรือขั้นต่ำ (Config.Zones.needsBoatLevel)
+-- OpenSea ใช้จุดที่ผู้ใช้ตกได้จริง (PerfReport zone="OpenSea" x=-899 z=-1106) แทน label (-700,-170) ที่อยู่ใกล้ฝั่ง
+S.SPOTS = {
+    OpenSea = { x = -916, z = -1101, level = 1, name = "ทะเลเปิด" },
+    DeepSea = { x = 220, z = -1585, level = 2, name = "ทะเลลึก (เรือ Lv2)" },
+    FarDeep = { x = 220, z = -1965, level = 3, name = "ทะเลลึกไกล (เรือ Lv3)" },
+    RockIsland = { x = 160, z = -680, level = 1, name = "เกาะหิน" },
+    Mangrove = { x = -1110, z = 1150, level = 1, name = "ป่าชายเลน" },
+    Illegal = { x = 1440, z = -110, level = 1, name = "เขตห้ามจับ (ผิดกฎหมาย · ตำรวจ)" },
+}
+S.SPOT_ALIAS = { sea = "OpenSea" }
+
+-- บริสุทธิ์: แปลง cfg → จุดหมายเรือ { x, z, level, name } หรือ nil (= ไม่ใช้เรือ)
+function S.seaSpot(cfg)
+    local id = S.SPOT_ALIAS[cfg.spot] or cfg.spot
+    if id == "custom" then return { x = tonumber(cfg.seaX) or -916, z = tonumber(cfg.seaZ) or -1101, level = 1, name = "พิกัดที่ตั้งเอง", id = id } end
+    local sp = S.SPOTS[id]
+    if not sp then return nil end
+    return { x = sp.x, z = sp.z, level = sp.level, name = sp.name, id = id }
+end
+
+-- บริสุทธิ์: ต้องกลับไปขายไหม · ทะเล: ลังเรือเต็ม และ ถังเต็ม · แพ/ที่อื่น: ถังเต็ม
+function S.shouldSell(bucketCount, bucketCap, crateFish, crateCap, atSea)
+    bucketCount, bucketCap = tonumber(bucketCount) or 0, tonumber(bucketCap) or 0
+    local bucketFull = bucketCap > 0 and bucketCount >= bucketCap
+    if not atSea then return bucketFull end
+    crateFish, crateCap = tonumber(crateFish) or 0, tonumber(crateCap) or 0
+    return bucketFull and crateCap > 0 and crateFish >= crateCap
+end
 
 S.solver = Reel.makeSolver() -- function(ctx, castId, params, token) -> success:boolean, inputs:{number}, frames:number
 
@@ -58,12 +92,13 @@ function S.castOnce(ctx, token, cfg)
 end
 
 -- ===== ไปจุดตกปลา =====
-local function nearSea(api, cfg)
+local function nearPoint(api, x, z, r)
     local p = api.pos()
-    return p and U.flatDist(p, Vector3.new(cfg.seaX, 0, cfg.seaZ)) <= (cfg.seaArrive or 20) + 15
+    return p and U.flatDist(p, Vector3.new(x, 0, z)) <= r
 end
 
 -- ยืนข้างรูบนแพ หันเข้าหารู (ด้าน -X ของรู = ฝั่งบ้าน) · คืน ok, why
+-- อยู่ไกล/อยู่กลางน้ำ/บนเรือ: เดินด้วย pathfinding ข้ามน้ำไม่ได้ → ใช้ tween ไปแพ (ตั้ง raftTween=false เพื่อปิด)
 function S.goRaft(ctx, token, cfg)
     local api = ctx.api
     local hole, why = Plot.marker(api, "FishingHole")
@@ -75,7 +110,15 @@ function S.goRaft(ctx, token, cfg)
     local me = api.pos()
     if me and U.flatDist(me, stand) > 3 then
         S.status = "ไปรูตกปลาที่แพ"
-        local ok, w = ctx.path:moveTo(stand, token, { arrive = 2.5, timeout = 120, flat = true })
+        local far = U.flatDist(me, stand) > 60 or api.seated()
+        local ok, w
+        if not (far and cfg.raftTween ~= false) then
+            ok, w = ctx.path:moveTo(stand, token, { arrive = 2.5, timeout = 120, flat = true })
+        end
+        if not ok and cfg.raftTween ~= false and not token.cancelled then
+            S.status = "ไปแพ (tween ข้ามน้ำ)"
+            ok, w = ctx.path:moveTo(stand, token, { arrive = 2.5, timeout = 300, flat = true, mode = "tween" })
+        end
         if not ok then return false, "ไปแพไม่ถึง: " .. tostring(w) end
     end
     local root = api.hrp()
@@ -83,23 +126,22 @@ function S.goRaft(ctx, token, cfg)
     return true
 end
 
--- เรียกเรือที่ท่าแพ → ขึ้น → ตรวจน้ำมัน → ขับออกทะเลเปิด → ลงจากที่นั่งยืนบนเรือ · คืน ok, why
-function S.goSea(ctx, token, cfg)
+-- ลงจากที่นั่ง แต่ยังยืนอยู่บนยาน (ไม่กระโดด) · Spy 10:21: VehicleControl("Exit")
+function S.standUp(ctx, token)
     local api = ctx.api
-    if nearSea(api, cfg) and not api.seated() then return true end
-    local boat = api.myVehicle("Boat")
-    if not boat then
-        local post, why = Plot.marker(api, "BoatPost")
-        if not post then return false, why end
-        S.status = "ไปท่าเรือที่แพ"
-        local ok, w = ctx.path:moveTo(post + Vector3.new(0, 2.5, 0), token, { arrive = 6, timeout = 120, flat = true })
-        if not ok then return false, "ไปท่าเรือไม่ถึง: " .. tostring(w) end
-        S.status = "เรียกเรือ"
-        local m, w2 = V.ensureVehicle(ctx, "Boat", token, { level = cfg.boatLevel })
-        if not m then return false, w2 end
-        boat = m
-    end
-    local goal = Vector3.new(cfg.seaX, 1, cfg.seaZ)
+    local h = api.hum()
+    if not (h and h.SeatPart) then return true end
+    api.fire("VehicleControl", "Exit")
+    if U.waitUntil(function() return h.SeatPart == nil end, 2, 0.1, token) then task.wait(0.3) return true end
+    h.Sit = false
+    local ok = U.waitUntil(function() return h.SeatPart == nil end, 2, 0.1, token)
+    task.wait(0.3)
+    return ok
+end
+
+-- ขึ้นเรือขับไปจุดหมาย (ตรวจน้ำมันก่อน) · คืน ok, why
+function S.boatTo(ctx, token, boat, goal, cfg, label, arrive)
+    local api = ctx.api
     local from = api.vehiclePos(boat) or api.pos()
     local okF, whyF = V.fuelEnough(boat, "Boat", U.flatDist(from, goal) + 80, V.speed.Boat, cfg.minFuelMargin)
     if not okF then return false, whyF end
@@ -107,26 +149,149 @@ function S.goSea(ctx, token, cfg)
     local okM, whyM = V.mount(ctx, boat, token)
     if not okM then return false, whyM end
     api.fire("VehicleControl", "Ground", "water")
+    local wps = { goal }
+    -- ออกจากแพก่อน (ถ้ายังอยู่ใกล้แพ) จะได้ไม่ชนแพ
     local out = Plot.seaward(api, 90)
-    local wps = out and { out, goal } or { goal }
-    local okD, msg = V.drive(ctx, boat, wps, token, { kind = "Boat", water = true, arrive = cfg.seaArrive or 20, timeout = 300,
-        status = function(t) S.status = "ขับเรือออกทะเล · " .. t end })
-    if not okD then return false, msg end
-    -- ลงจากที่นั่งคนขับ ยืนบนดาดฟ้า (CastRules ไม่ให้ตกปลาตอนขับ)
-    local h = api.hum()
-    if h and h.SeatPart then
-        h.Sit = false
-        h.Jump = true
-        U.waitUntil(function() return h.SeatPart == nil end, 3, 0.1, token)
-        task.wait(0.5)
+    if out and U.flatDist(from, out) < 120 and U.flatDist(from, goal) > 150 then wps = { out, goal } end
+    return V.drive(ctx, boat, wps, token, { kind = "Boat", water = true, arrive = arrive or cfg.seaArrive or 20, timeout = 420,
+        status = function(t) S.status = label .. " · " .. t end })
+end
+
+-- เรียกเรือที่ท่าแพ (ถ้ายังไม่มี) → ขับไปโซนที่เลือก → ลุกยืนบนเรือ · คืน ok, why
+function S.goSea(ctx, token, cfg)
+    local api = ctx.api
+    local spot = S.seaSpot(cfg)
+    if not spot then return false, "จุดตกปลาไม่รู้จัก: " .. tostring(cfg.spot) end
+    local boat = api.myVehicle("Boat")
+    if nearPoint(api, spot.x, spot.z, (cfg.seaArrive or 20) + 25) and boat and U.flatDist(api.vehiclePos(boat) or api.pos(), api.pos()) < 20 then
+        return S.standUp(ctx, token)
     end
-    return true
+    local need = math.max(tonumber(cfg.boatLevel) or 1, spot.level or 1)
+    if boat and (tonumber(boat:GetAttribute("BoatLevel")) or need) < need then
+        return false, ("%s ต้องใช้เรือ Lv%d แต่เรือที่เรียกอยู่ Lv%s · ตั้ง \"ระดับเรือ\" เป็น %d"):format(spot.name, need, tostring(boat:GetAttribute("BoatLevel")), need)
+    end
+    if not boat then
+        local post, why = Plot.marker(api, "BoatPost")
+        if not post then return false, why end
+        S.status = "ไปท่าเรือที่แพ"
+        local ok, w = ctx.path:moveTo(post + Vector3.new(0, 2.5, 0), token, { arrive = 6, timeout = 120, flat = true })
+        if not ok and cfg.raftTween ~= false then ok, w = ctx.path:moveTo(post + Vector3.new(0, 2.5, 0), token, { arrive = 6, timeout = 300, flat = true, mode = "tween" }) end
+        if not ok then return false, "ไปท่าเรือไม่ถึง: " .. tostring(w) end
+        S.status = "เรียกเรือ Lv" .. need
+        local m, w2 = V.ensureVehicle(ctx, "Boat", token, { level = need })
+        if not m then return false, w2 end
+        boat = m
+    end
+    local okD, msg = S.boatTo(ctx, token, boat, Vector3.new(spot.x, 1, spot.z), cfg, "ขับเรือไป" .. spot.name)
+    if not okD then return false, msg end
+    -- ลงจากที่นั่งคนขับ ยืนบนเรือ (CastRules ไม่ให้ตกปลาตอนขับ)
+    return S.standUp(ctx, token)
 end
 
 function S.ensureSpot(ctx, token, cfg)
     if cfg.spot == "raft" then return S.goRaft(ctx, token, cfg) end
-    if cfg.spot == "sea" then return S.goSea(ctx, token, cfg) end
-    return true
+    if cfg.spot == "here" then return true end
+    return S.goSea(ctx, token, cfg)
+end
+
+-- ===== เทถังลงลังเรือ / กระชัง =====
+-- ลังเรือ i = Boat.BoatCrate (CrateIndex 1) / BoatCrate2 / BoatCrate3 (Workspace dump) · ชิ้นลัง FC_Crate
+function S.cratePos(boat, i)
+    if not boat then return nil end
+    for _, m in ipairs(boat:GetChildren()) do
+        if m:IsA("Model") and m:GetAttribute("CrateIndex") == (i or 1) then
+            local ok, cf = pcall(m.GetPivot, m)
+            if ok and cf then return cf.Position end
+        end
+    end
+    return nil
+end
+
+-- เทถัง: เก็บเบ็ดก่อน (ถือเบ็ด/กำลังโยน = ท่าเทไม่ทำงาน) · บนเรือ: เดินไปข้างลังก่อน · คืน r (ผลจาก server) หรือ nil, why
+function S.pourBucket(ctx, token)
+    local api = ctx.api
+    Equip.unequip(api)
+    task.wait(0.3)
+    local boat = api.myVehicle("Boat")
+    local me = api.pos()
+    local crate = boat and me and S.cratePos(boat, 1)
+    if crate and U.flatDist(me, crate) < 25 then
+        S.status = "เดินไปข้างลังเรือ"
+        ctx.path:moveTo(crate + Vector3.new(0, 2, 0), token, { arrive = 3, timeout = 8, flat = true, mode = "walk" })
+    end
+    local r, w = api.invoke("FishBucket", 8, "Pour")
+    if r and not r.ok and crate and U.flatDist(api.pos() or crate, crate) > 2 then
+        -- ยังไกลลัง → ขยับเข้าไปชิดลังอีกนิดแล้วลองใหม่
+        local root = api.hrp()
+        if root then pcall(function() root.CFrame = CFrame.new(crate + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position) end) end
+        task.wait(0.4)
+        r, w = api.invoke("FishBucket", 8, "Pour")
+    end
+    S.lastPour = r and r.key or tostring(w)
+    return r, w
+end
+
+-- ===== กลับไปจอดขาย (จุดจอดที่บันทึก) → ลุกยืนบนเรือ → ยกลัง → ขายที่แม่ค้า =====
+function S.recordDock(ctx)
+    local boat = ctx.api.myVehicle("Boat")
+    local p = boat and ctx.api.vehiclePos(boat)
+    if not p then return false, "ยังไม่มีเรือของเรา (จอดเรือใกล้แม่ค้าปลาก่อน)" end
+    ctx.cfgSet(S.id .. ".dockX", math.floor(p.X * 10) / 10)
+    ctx.cfgSet(S.id .. ".dockZ", math.floor(p.Z * 10) / 10)
+    ctx.cfgSet(S.id .. ".dockSet", true)
+    return true, ("บันทึกจุดจอดเรือขายปลา %.0f, %.0f"):format(p.X, p.Z)
+end
+
+function S.liftCrates(ctx, token, boat, maxCrates)
+    local api = ctx.api
+    local lifted, last = 0, nil
+    for i = 1, math.max(1, maxCrates or 3) do
+        if not S.cratePos(boat, i) and i > 1 then break end
+        for _ = 1, 4 do
+            local r = api.invoke("BoatCrate", 6, "Lift", i)
+            last = r and r.key
+            if r and r.ok then lifted += 1 break end
+            if not r or r.key ~= "TOO_FAR" then break end
+            -- ต้องอยู่บนเรือใกล้ลัง: เดินบนเรือไปชิดลัง (ไม่ลงจากเรือ)
+            local cp = S.cratePos(boat, i) or api.vehiclePos(boat)
+            if cp then ctx.path:moveTo(cp + Vector3.new(0, 2, 0), token, { arrive = 3, timeout = 8, flat = true, mode = "walk" }) end
+        end
+        task.wait(0.3)
+    end
+    return lifted, last
+end
+
+function S.sellRun(ctx, token, cfg, atSea)
+    local api = ctx.api
+    if atSea then
+        if not cfg.dockSet then
+            return { ok = false, msg = "ลัง+ถังเต็มแล้ว แต่ยังไม่ได้บันทึกจุดจอดเรือขาย (จอดเรือใกล้แม่ค้าปลาแล้วกดปุ่ม \"บันทึกจุดจอด\")", wait = 15 }
+        end
+        local boat = api.myVehicle("Boat")
+        if not boat then return { ok = false, msg = "ไม่มีเรือ (ลังอยู่บนเรือ)", wait = 5 } end
+        local okD, whyD = S.boatTo(ctx, token, boat, Vector3.new(cfg.dockX, 1, cfg.dockZ), cfg, "กลับไปจอดขาย", 8)
+        if not okD then return { ok = false, msg = "กลับท่าไม่ได้: " .. tostring(whyD) } end
+        S.standUp(ctx, token)
+        S.status = "ยกลังปลา (ยืนบนเรือ)"
+        local lifted, last = S.liftCrates(ctx, token, boat, cfg.maxCrates)
+        if lifted == 0 then return { ok = false, msg = "ยกลังไม่สำเร็จ: " .. tostring(last), wait = 3 } end
+    end
+    S.status = "ไปขายที่แม่ค้าปลา"
+    -- แม่ค้าอยู่ไกล/ข้ามน้ำ (เช่น ตกที่แพ) → tween ไปใกล้แม่ค้าก่อน แล้วให้ Auto Sell เดินเข้าไปกดขาย
+    local me = api.pos()
+    if me and cfg.raftTween ~= false then
+        local best, bd
+        for _, pr in ipairs(Sell.buyerPrompts()) do
+            local part = pr.Parent
+            if part and part:IsA("BasePart") then
+                local d = U.flatDist(me, part.Position)
+                if not bd or d < bd then best, bd = part, d end
+            end
+        end
+        if best and bd > 60 then ctx.path:moveTo(best.Position, token, { arrive = 8, timeout = 300, flat = true, mode = "tween" }) end
+    end
+    local sres = Sell.cycle(ctx, token)
+    return { ok = sres.ok ~= false, msg = "รอบขาย · " .. tostring(sres.msg), sold = sres.sold, money = sres.money, wait = 1 }
 end
 
 function S.available(ctx)
@@ -151,12 +316,25 @@ end
 function S.cycle(ctx, token)
     local cfg = ctx.cfg(S.id)
     local api = ctx.api
-    -- ถังเต็ม → เท (เมื่อเปิดตัวเลือก) ตาม Notify BUCKET_NOW_FULL ที่ server ส่งมา
     local st = ctx.inv.snap
-    if cfg.pourWhenFull and st and st.bucket and st.bucket.cap > 0 and st.bucket.count >= st.bucket.cap then
-        local r = api.invoke("FishBucket", 8, "Pour")
-        if r and r.ok then return { ok = true, msg = ("เทถังลงลัง %s ตัว"):format(tostring(r.args.count)), wait = 0.5 } end
-        return { ok = false, msg = "ถังเต็มและเทไม่สำเร็จ: " .. tostring(r and r.key) }
+    local bucket = st and st.bucket or {}
+    local bucketFull = (bucket.cap or 0) > 0 and (bucket.count or 0) >= bucket.cap
+    local atSea = S.seaSpot(cfg) ~= nil
+    local boat = atSea and api.myVehicle("Boat") or nil
+    -- ถังเต็ม → เทลงลังเรือ (ทะเล) / กระชัง (แพ ถ้าไม่ขายเอง)
+    if bucketFull and cfg.pourWhenFull and (atSea or not cfg.autoSell) then
+        local crateFull = boat and (tonumber(boat:GetAttribute("CrateFish")) or 0) >= (tonumber(boat:GetAttribute("CrateCap")) or 1e9)
+        if not crateFull then
+            local r, w = S.pourBucket(ctx, token)
+            if r and r.ok then return { ok = true, msg = ("เทถังลง%s %s ตัว"):format(r.key == "BUCKET_POURED_CAGE" and "กระชัง" or "ลังเรือ", tostring(r.args and r.args.count)), wait = 0.5 } end
+            if not (r and (tostring(r.key):find("FULL", 1, true))) then
+                return { ok = false, msg = "ถังเต็มและเทไม่สำเร็จ: " .. tostring(r and r.key or w) .. " (ส่งข้อความนี้มาให้ดูได้)", wait = 3 }
+            end
+        end
+    end
+    -- ลัง+ถังเต็ม (ทะเล) / ถังเต็ม (แพ) → ขาย
+    if cfg.autoSell and S.shouldSell(bucket.count, bucket.cap, boat and boat:GetAttribute("CrateFish"), boat and boat:GetAttribute("CrateCap"), atSea) then
+        return S.sellRun(ctx, token, cfg, atSea)
     end
     local okSpot, whySpot = S.ensureSpot(ctx, token, cfg)
     if not okSpot then return { ok = false, msg = whySpot, wait = 5 } end

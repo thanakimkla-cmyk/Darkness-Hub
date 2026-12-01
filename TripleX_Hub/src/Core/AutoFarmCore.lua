@@ -26,12 +26,12 @@ local Core = {}
 Core.__index = Core
 
 Core.SYSTEM_FILES = {
-    "Automation/AutoBoatTravel", "Automation/AutoFishing", "Automation/FishCage", "Automation/AutoFishFeeding",
+    "Automation/AutoBoatTravel", "Automation/AutoFishing",
     "Automation/AutoDurianPlanting", "Automation/AutoDurianHarvest", "Automation/AutoRubberTapping", "Automation/AutoLatexCollection",
     "Automation/AutoHarvest", "Automation/AutoCrabTrap", "Automation/AutoVehicleRoute", "Automation/AutoBoatNavigation",
     "Automation/AutoRefuel", "Automation/AutoSell", "Automation/ResourceMonitor", "Automation/AutoGarden", "Automation/AutoBasket",
     "Automation/AutoCoconutClimb", "Automation/AutoDurianClimb", "Automation/AutoBuy", "Automation/AutoDaily", "Automation/AutoSackCatch",
-    "Automation/CageLoop", "Automation/PalmSteal", "Automation/LawGuard", "Automation/SellLoop", "Automation/RaftUpgrade",
+    "Automation/CageLoop", "Automation/PalmSteal", "Automation/LawGuard", "Automation/RaftUpgrade",
 }
 
 local GENERAL_DEFAULTS = {
@@ -59,8 +59,8 @@ local function enableOnly(ids)
 end
 
 Core.PRESETS = {
-    Fishing = enableOnly({ "fishing", "cage_loop", "sell", "refuel", "law", "resources" }),
-    ["Fishing Sea Loop"] = enableOnly({ "sell_loop", "refuel", "law", "resources" }),
+    Fishing = enableOnly({ "fishing", "refuel", "law", "resources" }),
+    Cage = enableOnly({ "cage_loop", "resources" }),
     Farming = enableOnly({ "planting", "durian", "durian_climb", "harvest", "law", "resources" }),
     Harvest = enableOnly({ "harvest", "durian", "durian_climb", "law", "resources" }),
     -- งานกรีดยาง (Job) กับขโมยขี้ยางเปิดพร้อมกันไม่ได้: เกมปิดปุ่มเคาะถ้วยเมื่อมี Job

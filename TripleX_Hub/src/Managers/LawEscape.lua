@@ -15,7 +15,7 @@ local Workspace = game:GetService("Workspace")
 local L = {}
 
 L.SIGHT = { fov = 110, range = 60, nightRange = 35, shootRange = 45 } -- ค่าเริ่ม = Config.OrchardOwners (Modules_05) · โหลดจริงตอนรันถ้าทำได้
-L.OPEN_SEA = Vector3.new(-916, 0.8, -1101) -- จุดที่ CastLine ตอบ zone="OpenSea" (Spy 08:56) = น้ำแน่นอน
+L.OPEN_SEA = Vector3.new(-916, 0.8, -1101) -- จุดที่ CastLine ตอบ zone="OpenSea" (Spy 08:56) = น้ำแน่นอน · ใช้เมื่อหาแพของเราไม่เจอ
 
 function L.loadSight()
     pcall(function()
@@ -89,6 +89,7 @@ local function leaveSeat(api)
 end
 
 -- บริสุทธิ์: จุดซ่อนตามโหมด
+-- sea: ลอยเหนือน้ำ "ข้างแพของเรา" (opt.seaPoint = จุดหน้าแพทางทะเล) · ไม่มีแพ → จุดทะเลเปิดที่ยืนยันแล้ว
 function L.hidePoint(mode, from, opt)
     opt = opt or {}
     if mode == "under" then return Vector3.new(from.X, tonumber(opt.underY) or -40, from.Z) end
@@ -100,31 +101,70 @@ function L.hidePoint(mode, from, opt)
     return nil
 end
 
--- ทวีนตัวละคร (ไม่ชนอะไร) แล้วยึดไว้ด้วย Anchored · คืน ok, why
+-- จุดลอยน้ำข้างแพของเรา (ทาง +X ของแพ = ออกทะเล) · ไม่ไกลเกินแพ
+function L.raftSeaPoint(api, dist)
+    local ok, Plot = pcall(req, "Automation/Plot")
+    if not ok or not Plot then return nil end
+    local p = Plot.seaward(api, dist or 45)
+    return p
+end
+
+-- v4.5.1: ไม่ใช้ Anchored อีกแล้ว — ตัวละครที่ Anchored ฝั่ง client ตำแหน่งไม่ส่งไป server
+-- (server เห็นว่ายังยืนที่เดิม → ตำรวจจับได้และดึงตัวกลับ) · ตอนนี้ขยับ CFrame ทีละเฟรมแบบไม่ Anchored + ความเร็ว 0 → ตำแหน่งส่งถึง server
+local holdConn
+local function setHold(api, pos)
+    if holdConn then holdConn:Disconnect() holdConn = nil end
+    if not pos then return end
+    holdConn = game:GetService("RunService").Heartbeat:Connect(function()
+        local r = api.hrp()
+        if not r then return end
+        pcall(function()
+            r.CFrame = CFrame.new(pos) * (r.CFrame - r.CFrame.Position)
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end)
+end
+
+-- ทวีนตัวละครไปที่ goal ด้วยความเร็ว speed (stud/วิ) แล้วค้างไว้ที่นั่น · คืน ok, why
 function L.tweenRoot(api, goal, speed, token)
     local root = api.hrp()
     if not root then return false, "ไม่มีตัวละคร" end
-    root.Anchored = true
-    local dist = (root.Position - goal).Magnitude
-    local dur = math.max(0.1, dist / math.max(8, speed or 60))
-    local rot = root.CFrame - root.CFrame.Position
-    local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(goal) * rot })
-    tw:Play()
+    root.Anchored = false
+    local h = api.hum()
+    if h then pcall(function() h.PlatformStand = true end) end
+    setHold(api, nil)
+    local from = root.Position
+    local dist = (from - goal).Magnitude
+    local dur = math.max(0.1, dist / math.max(8, speed or 45))
     local t0 = U.now()
-    while U.now() - t0 < dur + 0.5 do
-        if token and token.cancelled then tw:Cancel() return false, "cancelled" end
-        if not api.alive() then tw:Cancel() return false, "ตัวละครตาย" end
-        task.wait(0.05)
+    while true do
+        if token and token.cancelled then return false, "cancelled" end
+        if not api.alive() then return false, "ตัวละครตาย" end
+        local a = math.min(1, (U.now() - t0) / dur)
+        local p = from + (goal - from) * a
+        local r = api.hrp()
+        if not r then return false, "ไม่มีตัวละคร" end
+        pcall(function()
+            r.CFrame = CFrame.new(p) * (r.CFrame - r.CFrame.Position)
+            r.AssemblyLinearVelocity = Vector3.zero
+        end)
+        if a >= 1 then break end
+        task.wait()
     end
+    setHold(api, goal)
     return true
 end
 
 function L.release(api)
+    setHold(api, nil)
     local root = api.hrp()
     if root then
         root.Anchored = false
         pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
     end
+    local h = api.hum()
+    if h then pcall(function() h.PlatformStand = false end) end
 end
 
 -- ซ่อนจนดาวหาย · opt = { mode, speed, maxWait, returnBack, underY, seaPoint, floatHeight, x,y,z, status=function }
@@ -138,14 +178,16 @@ function L.hideUntilClear(api, token, opt)
     local root = api.hrp()
     if not root then return false, "ไม่มีตัวละคร" end
     local from = root.Position
+    if mode == "sea" and not opt.seaPoint then opt.seaPoint = L.raftSeaPoint(api, opt.seaDist) end
     local goal = L.hidePoint(mode, from, opt)
     if not goal then return false, "โหมดซ่อนไม่รู้จัก: " .. tostring(mode) end
     if opt.status then opt.status(("ไปซ่อน (%s) ดาว %d"):format(mode, L.stars(api))) end
     -- โหมดใต้แมพ: ลงตรง ๆ · โหมดอื่น: ขึ้นสูงก่อนแล้วข้ามไป (ไม่ลากผ่านพื้น/ตึก)
+    local cruise = math.max(from.Y, goal.Y) + 30
     if mode ~= "under" then
-        local okUp = L.tweenRoot(api, Vector3.new(from.X, math.max(from.Y, goal.Y) + 40, from.Z), opt.speed, token)
+        local okUp = L.tweenRoot(api, Vector3.new(from.X, cruise, from.Z), opt.speed, token)
         if not okUp then L.release(api) return false, "ขึ้นไม่ได้" end
-        local okX = L.tweenRoot(api, Vector3.new(goal.X, math.max(from.Y, goal.Y) + 40, goal.Z), opt.speed, token)
+        local okX = L.tweenRoot(api, Vector3.new(goal.X, cruise, goal.Z), opt.speed, token)
         if not okX then L.release(api) return false, "ไปจุดซ่อนไม่ได้" end
     end
     local ok, why = L.tweenRoot(api, goal, opt.speed, token)
@@ -154,17 +196,15 @@ function L.hideUntilClear(api, token, opt)
     local maxWait = tonumber(opt.maxWait) or 600
     while L.stars(api) > 0 do
         if token and token.cancelled then L.release(api) return false, "cancelled" end
-        if not api.alive() then return false, "ตัวละครตาย" end
+        if not api.alive() then L.release(api) return false, "ตัวละครตาย" end
         if U.now() - t0 > maxWait then L.release(api) return false, ("ดาวยังไม่หายใน %d วิ"):format(maxWait) end
         if opt.status then opt.status(("ซ่อนอยู่ (%s) · ดาว %d · %d วิ"):format(mode, L.stars(api), math.floor(U.now() - t0))) end
-        local r = api.hrp()
-        if r and not r.Anchored then r.Anchored = true end
         task.wait(0.5)
     end
     if opt.returnBack ~= false then
         if mode ~= "under" then
-            L.tweenRoot(api, Vector3.new(goal.X, math.max(from.Y, goal.Y) + 40, goal.Z), opt.speed, token)
-            L.tweenRoot(api, Vector3.new(from.X, math.max(from.Y, goal.Y) + 40, from.Z), opt.speed, token)
+            L.tweenRoot(api, Vector3.new(goal.X, cruise, goal.Z), opt.speed, token)
+            L.tweenRoot(api, Vector3.new(from.X, cruise, from.Z), opt.speed, token)
         end
         L.tweenRoot(api, from + Vector3.new(0, 3, 0), opt.speed, token)
     end

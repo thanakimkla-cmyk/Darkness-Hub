@@ -92,6 +92,13 @@ function V.pushSpeed(maxSpeed, dist, arrive)
     return s
 end
 
+-- บริสุทธิ์: มุมที่ต้องหันจาก fwd ไป dir (เรเดียน · บวก = หมุนทวนเข็มเมื่อมองจากบน = +Y ของ Roblox)
+function V.yawError(fwd, dir)
+    local cross = fwd.Z * dir.X - fwd.X * dir.Z
+    local dot = fwd.X * dir.X + fwd.Z * dir.Z
+    return math.atan2(cross, dot)
+end
+
 local function rootOf(m, seat)
     local r = m.PrimaryPart
     if r and r:IsA("BasePart") then return r end
@@ -118,10 +125,18 @@ function V.drivePush(ctx, m, waypoints, token, opt)
             if dist <= arrive then break end
             local dir = flat.Unit
             local sp = V.pushSpeed(maxSpeed, dist, arrive)
+            -- v4.5.1: ไม่ตั้ง CFrame ทับทุกเฟรมแล้ว (ทำให้ยานกระตุกหมุนและกล้องหมุนตาม) → เลี้ยวด้วยความเร็วเชิงมุมรอบแกน Y
+            -- เดินหน้าตามทิศหัวยานจริง · หักเลี้ยวมากให้ชะลอ (เหมือนคนขับ)
             pcall(function()
+                local look = root.CFrame.LookVector
+                local fwd = Vector3.new(look.X, 0, look.Z)
+                fwd = fwd.Magnitude > 1e-3 and fwd.Unit or dir
+                local yawErr = V.yawError(fwd, dir)
+                local turn = U.clamp(yawErr * (opt.turnGain or 2.2), -(opt.maxTurn or 1.4), opt.maxTurn or 1.4)
+                local slow = math.max(0.25, 1 - math.abs(yawErr) / math.pi)
                 local vy = opt.water and 0 or root.AssemblyLinearVelocity.Y
-                root.CFrame = CFrame.lookAt(pos, pos + dir)
-                root.AssemblyLinearVelocity = dir * sp + Vector3.new(0, vy, 0)
+                root.AssemblyAngularVelocity = Vector3.new(0, turn, 0)
+                root.AssemblyLinearVelocity = fwd * sp * slow + Vector3.new(0, vy, 0)
             end)
             api.fire("VehicleControl", "Throttle", 1)
             if opt.status then opt.status(("จุด %d/%d · เหลือ %.0f stud · %.0f stud/วิ"):format(i, #waypoints, dist, sp)) end
@@ -140,7 +155,7 @@ function V.drivePush(ctx, m, waypoints, token, opt)
             task.wait(1 / 30)
         end
     end
-    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero root.AssemblyAngularVelocity = Vector3.zero end)
     api.fire("VehicleControl", "Throttle", 0)
     api.fire("VehicleControl", "Brake", true)
     return true, "ถึงจุดหมาย"

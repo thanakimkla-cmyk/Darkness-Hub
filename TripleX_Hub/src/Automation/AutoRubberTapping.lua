@@ -36,7 +36,7 @@ end
 local S = {
     id = "rubber_tap", name = "งานกรีดยาง (สมัคร → กรีดครบโควตา → เลิกงานรับเงิน → วนใหม่)", category = "rubber", order = 1,
     locks = { "character" }, interval = 1, cycleTimeout = 120, supportsPause = true,
-    defaults = { applyJob = true, quitAtQuota = true, rejoinDelayMin = 65, rejoinDelayMax = 90, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
+    defaults = { applyJob = true, quitAtQuota = true, tapGapMin = 1, tapGapMax = 10, rejoinDelayMin = 65, rejoinDelayMax = 90, maxDistance = 600, blockSec = 60, holdJitter = 0.4, miniMin = 2.4, miniMax = 4.4, miniGradeA = 0.75, hopGuard = true, shiftRestMin = 90, shiftRestMax = 180 },
     status = "-",
     WAITING_FOR = "ยืนยันในเกม: โหมดมินิเกม server รับ TapFinish(เกรด) ตามช่วงเวลา miniMin–miniMax หรือไม่ (ดูข้อความ key ที่ตอบกลับ)",
     lastTap = {},
@@ -114,6 +114,14 @@ function S.hopWait(dist, elapsed, speed, guard)
     local w = need - elapsed
     if w <= 0 then return 0 end
     return math.min(w, window - elapsed + 0.1)
+end
+
+-- บริสุทธิ์: พักหลังกรีดแต่ละต้น สุ่ม tapGapMin–tapGapMax วิ · ความน่าจะเป็นลดลงเป็นเส้นตรงไปทางค่าสูงสุด (ค่าสูงสุดออกน้อยที่สุด)
+function S.tapGap(cfg, u)
+    local lo = math.max(0, tonumber(cfg.tapGapMin) or 1)
+    local hi = math.max(lo, tonumber(cfg.tapGapMax) or 10)
+    u = u or math.random()
+    return lo + (hi - lo) * (1 - math.sqrt(u))
 end
 
 function S.deskPrompt()
@@ -363,7 +371,7 @@ function S.cycle(ctx, token)
     S.lastTapAt, S.lastTapPos = os.clock(), api.pos()
     local cnt = type(f.args) == "table" and f.args.count or nil
     local tag = mini and (" · เกรด " .. tostring(grade) .. (cnt ~= nil and (" · นับ " .. tostring(cnt)) or "")) or ""
-    return { ok = true, msg = ("กรีด %s สำเร็จ%s · นาทีที่ %s กรีดแล้ว %s"):format(tree.Name, tag, tostring(lp:GetAttribute("JobMinute")), tostring(lp:GetAttribute("JobMinuteTaps"))), wait = 0.3 + math.random() * 0.5 }
+    return { ok = true, msg = ("กรีด %s สำเร็จ%s · นาทีที่ %s กรีดแล้ว %s"):format(tree.Name, tag, tostring(lp:GetAttribute("JobMinute")), tostring(lp:GetAttribute("JobMinuteTaps"))), wait = S.tapGap(cfg) }
 end
 
 return S
